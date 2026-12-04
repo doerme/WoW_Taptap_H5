@@ -131,7 +131,7 @@ async function selectBattlefield(key) {
   battleWrap.dataset.battlefield = battlefield;
   $('battle-name').textContent = mode.name;
   $('battle-subtitle').textContent = mode.subtitle;
-  document.title = mode.name + ' · 战场模拟';
+  document.title = mode.name + ' · 战场指挥官';
   $('objective-label').textContent = mode.objectiveLabel;
   $('objective-hint').textContent = mode.objectiveHint;
   squadSide = 'p';
