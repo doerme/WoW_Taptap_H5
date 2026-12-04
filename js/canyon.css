@@ -1,0 +1,47 @@
+.flag-status{flex:1; text-align:right; font-size:10.5px; color:#b9bda8}
+.flag-status[data-status="carried"]{color:#ffe08a}
+.flag-status[data-status="dropped"]{color:#e39a80; font-variant-numeric:tabular-nums}
+.ctf-feed{display:flex; order:1; flex:1 1 100%}
+.ctf-feed:empty{display:none}
+.canyon-terrain{margin-top:8px;color:#c4c8b8}
+.canyon-terrain summary{padding:5px 2px;cursor:pointer}
+.canyon-terrain-side{padding:7px 2px 3px;color:#dfd0a8;font-size:11px}
+@media (max-width:860px){
+  .wrap[data-battlefield="canyon"] #stage3d{min-height:0; aspect-ratio:4/3}
+  .ctf-feed span:not(:first-child){display:none}
+}
+.hq-controls {
+  position: absolute;
+  inset: 10px auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid #697261;
+  border-radius: 8px;
+  background: #161f1be8;
+  cursor: auto;
+}
+.hq-controls [role=group] { display: flex; gap: 4px; }
+.hq-controls button {
+  min-height: 28px;
+  border: 1px solid #677261;
+  border-radius: 4px;
+  padding: 3px 8px;
+  color: #e5e8d8;
+  background: #242e27;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.hq-controls button[aria-pressed=true] {
+  color: #22281c;
+  background: #e5c88b;
+  border-color: #e5c88b;
+}
+.hq-controls button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+@media (max-width:540px) {
+  .hq-controls { inset: 6px auto auto 50%; padding: 4px; }
+  .hq-controls button { padding: 3px 6px; }
+}

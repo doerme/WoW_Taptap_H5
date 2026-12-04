@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>恶魔之门模型检视（游戏内实际代码）</title>
+<style>
+  body{margin:0;background:#10141a;color:#cfd8dc;font:13px/1.6 system-ui;overflow:hidden}
+  #hud{position:fixed;left:12px;top:12px;z-index:2;background:rgba(0,0,0,.5);padding:10px 14px;border-radius:8px}
+  b{color:#c7a4ff}
+</style>
+</head>
+<body>
+<div id="hud">
+  <b>这是游戏 js/render3d.js 里的 makeGatePortal 本体渲染</b><br>
+  左右两座门 = Sim.gates 的 A/B 端（紫：术士默认色）｜三层漩涡反向旋转 + 邪能粒子上升 + 石拱门框<br>
+  鼠标左键拖动旋转 · 滚轮缩放
+</div>
+<script type="module">
+import * as THREE from './lib/three/three.module.min.js';
+import { OrbitControls } from './lib/three/addons/controls/OrbitControls.js';
+import { V3 } from './js/render3d.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x10141a);
+scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(30, 50, 35);
+sun.castShadow = true;
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshLambertMaterial({ color: 0x2a3326 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* 两座门，与游戏内一样面对面（A→B 连线方向） */
+const a = { x: -60, y: 0 }, b = { x: 60, y: 0 };
+const yaw = Math.atan2(b.x - a.x, b.y - a.y);
+const recA = V3.makeGatePortal('#8B4AE0');
+const recB = V3.makeGatePortal('#8B4AE0');
+recA.grp.position.set(a.x, 0, a.y);
+recA.grp.rotation.y = yaw;
+recB.grp.position.set(b.x, 0, b.y);
+recB.grp.rotation.y = yaw;
+scene.add(recA.grp, recB.grp);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 800);
+camera.position.set(0, 34, 95);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 12, 0);
+controls.update();
+
+function loop(now) {
+  /* 与 syncGates 相同的动画逻辑 */
+  const flicker = 1;
+  for (const r of [recA, recB]) {
+    for (let i = 0; i < r.anim.spin.length; i++)
+      r.anim.spin[i].rotation.z = (i % 2 ? -1 : 1) * now / (520 + i * 190);
+    for (const pr of r.anim.parts) {
+      const cyc = ((now / 1000) * 0.55 + pr.seed) % 1;
+      pr.mesh.position.y = 3 + cyc * 26;
+      pr.mesh.rotation.y = Math.PI / 2;
+      pr.mesh.position.x = Math.cos(pr.ang + cyc * 2.2) * (7.5 - cyc * 3);
+      pr.mesh.position.z = Math.sin(pr.ang + cyc * 2.2) * (7.5 - cyc * 3);
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop(0);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

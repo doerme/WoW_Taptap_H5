@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="screen-orientation" content="landscape">
+<meta name="x5-orientation" content="landscape">
+<title>阿拉希盆地 · 战场模拟</title>
+<link rel="icon" href="data:,">   <!-- 避免浏览器自动请求 /favicon.ico 造成 404 -->
+<style>
+  :root{
+    --bg:#0a0d09; --panel:#141813; --panel2:#1a2019;
+    --line:#2c352a; --line2:#43503d;
+    --ink:#e6e4d2; --dim:#8e957f; --gold:#dcbe6a;
+    --p:#5b9bd8; --e:#c4553c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; padding:0}
+  body{
+    background:
+      radial-gradient(900px 520px at 50% -12%, #1a2418 0%, rgba(12,16,11,0) 70%),
+      radial-gradient(700px 500px at 86% 104%, #151d13 0%, rgba(10,13,9,0) 72%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    min-height:100vh; padding:12px 14px 22px;
+  }
+  button{font-family:inherit; color:inherit}
+
+  .wrap{max-width:1300px; margin:0 auto}
+
+  /* ---------- 顶栏 ---------- */
+  .top{
+    display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+    padding:0 2px 11px; border-bottom:1px solid var(--line); margin-bottom:12px;
+  }
+  .brand{display:flex; align-items:baseline; gap:9px}
+  .brand b{
+    font-size:20px; letter-spacing:.26em; font-weight:800;
+    color:var(--gold); text-shadow:0 0 22px rgba(220,190,106,.26);
+  }
+  .brand span{font-size:9px; letter-spacing:.2em; color:#6f775f}
+  .stat{
+    min-width:56px; padding:4px 9px; background:linear-gradient(180deg,#181e16,#131811);
+    border:1px solid var(--line); display:flex; flex-direction:column; gap:1px;
+  }
+  .stat i{font-style:normal; font-size:9px; letter-spacing:.12em; color:#727a63}
+  .stat b{font-size:15px; font-weight:800; font-variant-numeric:tabular-nums}
+
+  .scorebox{display:flex; align-items:center; gap:9px; margin-left:auto;
+    padding:5px 11px; background:rgba(8,11,7,.72); border:1px solid rgba(220,190,106,.22)}
+  .scorebox b{font:800 15px/1 "Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums;
+    min-width:26px; text-align:right}
+  .scorebox .sp{color:#8ec4ef}
+  .scorebox .se{color:#e39a80; text-align:left}
+  .obar{position:relative; width:clamp(46px, 4.2vw, 104px); height:7px; background:rgba(255,255,255,.09);
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.6)}
+  .obar i{position:absolute; left:0; top:0; bottom:0; width:0; transition:width .16s linear}
+  .obar #bar-p{background:linear-gradient(90deg,#2f6b9e,#93c7ef)}
+  .obar #bar-e{background:linear-gradient(90deg,#8f3626,#e6a68e)}
+  .tgt{font:700 9.5px ui-monospace,monospace; color:#6f775f; letter-spacing:.04em}
+
+  #btn-restart, #btn-fair, #btn-lineup, #btn-mode, #battlefield, #rules-profile{
+    background:transparent; border:1px solid var(--line2); color:#9aa287;
+    padding:6px 12px; font-size:11px; letter-spacing:.08em; cursor:pointer; transition:.15s;
+  }
+  #btn-restart:hover, #btn-fair:hover, #btn-lineup:hover, #btn-mode:hover{border-color:#6d7a5c; color:var(--gold)}
+  #battlefield, #rules-profile{color:var(--gold); background:var(--panel); font-family:inherit; max-width:100%}
+  #battlefield:focus-visible, #rules-profile:focus-visible{outline:1px solid var(--gold); outline-offset:2px}
+  #btn-fair.on{color:#9fd4a8; border-color:#4d6a4a; background:rgba(110,170,120,.10)}
+  #btn-fair i, #btn-mode i{font-style:normal; opacity:.6; font-size:9.5px; letter-spacing:0; margin-left:4px}
+  #btn-mode.on{color:#d8b878; border-color:#6a5c3a; background:rgba(220,190,106,.10)}
+  #btn-restart.arm{border-color:var(--e); color:#f0a08e; background:rgba(196,85,60,.12)}
+
+  /* ---------- 主体 ---------- */
+  .main{
+    display:grid; grid-template-columns:minmax(0,1fr) 250px;
+    gap:8px 12px; align-items:start;
+  }
+  .battle-view{min-width:0; display:grid; gap:8px}
+  .stagewrap{
+    position:relative; width:100%; min-width:0; overflow:hidden;
+    border:1px solid var(--line2); background:#080b07;
+    box-shadow:0 18px 46px rgba(0,0,0,.6), inset 0 0 0 1px rgba(220,190,106,.05);
+  }
+  #cv{display:block; width:100%; aspect-ratio:1520/1140}
+  /* 3D 舞台：宽度定高会超出屏幕，限制为「不超过视口减去顶栏/底栏的高度」，
+     窗口矮的时候按高度收缩，保证整局画面一屏看得全 */
+  #stage3d{
+    position:relative; width:100%;
+    aspect-ratio:1520/1140;
+    max-height:calc(100vh - 160px);
+    min-height:min(420px, max(0px, calc(100vh - 160px)));
+    cursor:grab;
+    touch-action:none;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+  }
+  #battlefield-status{padding:7px 10px;color:#ffd589;background:#2a2118}
+  #stage3d > canvas{position:absolute; inset:0; display:block; width:100%; height:100%}
+  #stage3d.character-targeting{cursor:crosshair}
+  #stage3d.character-active::after{
+    content:""; position:absolute; top:50%; left:50%; width:18px; height:18px;
+    transform:translate(-50%,-50%); z-index:2; pointer-events:none;
+    background:linear-gradient(#fff2cd,#fff2cd) center/2px 18px no-repeat,
+      linear-gradient(#fff2cd,#fff2cd) center/18px 2px no-repeat;
+    filter:drop-shadow(0 1px 1px #15150e);
+  }
+  #viewhint.character-hidden-hint{display:none}
+  #character-panel:not([hidden]){display:grid; gap:7px; padding:8px; background:var(--panel); border:1px solid var(--line2)}
+  .character-info{display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 12px; font-size:11px}
+  #character-message{color:#f3e4ac; min-height:1.25em; font-size:13px; font-weight:700}
+  #character-feedback{
+    position:absolute; z-index:5; pointer-events:none; transform:translate(-50%,calc(-100% - 6px));
+    min-width:116px; padding:5px 9px; border:1px solid #8b7845; border-radius:3px;
+    background:#141a14f2; color:#f3e4ac; text-align:center; white-space:nowrap; font-size:12px; font-weight:700;
+  }
+  #character-feedback[data-kind="range"]{min-width:0; border-color:#a55e4b; background:#2a1815f2; color:#ffb9a6}
+  #character-cast-time{margin-left:7px; font-size:11px; color:#dbc58c; font-variant-numeric:tabular-nums}
+  #character-cast-progress:not([hidden]){
+    display:block; appearance:none; width:100%; height:4px; margin-top:4px;
+    border:0; border-radius:2px; overflow:hidden; background:#383227;
+  }
+  #character-cast-progress::-webkit-progress-bar{background:#383227}
+  #character-cast-progress::-webkit-progress-value{background:var(--gold)}
+  #character-cast-progress::-moz-progress-bar{background:var(--gold)}
+  #character-panel button, .character-touch button{
+    border:1px solid #59624f; border-radius:3px; background:#161f1b; color:#e5e8d8; cursor:pointer;
+  }
+  #character-panel button:focus-visible, #character-panel button:hover,
+  .character-touch button:focus-visible{border-color:var(--gold)}
+  #character-skills{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr)); gap:4px}
+  #character-skills button{min-height:47px; text-align:left; padding:4px 6px; font-size:11px}
+  #character-skills button.on-cooldown{background:#121912; color:#a6af9c}
+  #character-skills kbd{color:var(--gold); margin-right:4px}
+  #character-skills small{display:block; color:#bfc9b4; font-size:9px; margin-top:3px}
+  .character-touch{display:none}
+  .orientation-hint{display:none}
+  .character-keys{color:#a9b69e; font-size:10px}
+  @media (any-pointer:coarse){
+    body{
+      padding-left:max(8px,env(safe-area-inset-left));
+      padding-right:max(8px,env(safe-area-inset-right));
+    }
+    .character-keys{display:none}
+    .character-touch:not([hidden]){
+      position:absolute; z-index:4; left:90px; right:7px; bottom:7px;
+      display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; pointer-events:none;
+    }
+    .character-touch button{min-width:44px; min-height:44px; padding:0 5px; touch-action:none; user-select:none; pointer-events:auto}
+    .character-touch button:active{border-color:var(--gold); background:#373324!important}
+    .character-touch > div{display:flex; flex-wrap:wrap; gap:3px}
+    #character-joystick{
+      width:clamp(76px,25dvh,104px); height:auto; aspect-ratio:1; display:grid; place-items:center;
+      padding:0; border:1px solid #8c966e; border-radius:50%; background:rgba(19,29,22,.72);
+    }
+    #character-joystick span{
+      width:40%; aspect-ratio:1; border:1px solid #b8b48c; border-radius:50%; pointer-events:none;
+      background:#415040; transform:translate(var(--stick-x,0px),var(--stick-y,0px));
+    }
+    .character-touch .touch-targets{display:grid; grid-template-columns:repeat(2,minmax(44px,1fr))}
+  }
+  @media (any-pointer:coarse) and (orientation:portrait){
+    .orientation-hint{display:block; margin:4px 0 0; color:var(--gold); font-size:12px}
+  }
+
+  /* ---------- AI 指挥官：意图横幅 + 结构化战报 ---------- */
+  .cmdbar{position:absolute; left:50%; top:8px; transform:translateX(-50%);
+    display:flex; align-items:center; gap:9px; max-width:94%; z-index:7;
+    padding:5px 11px; background:rgba(9,13,8,.86);
+    border:1px solid rgba(220,190,106,.30); border-radius:2px;
+    font-size:10px; pointer-events:none; box-shadow:0 3px 16px rgba(0,0,0,.6)}
+  .cmdbar.hidden{display:none}
+  .cmdbar .cmd-tag{color:var(--gold); letter-spacing:.16em; font-size:9px; white-space:nowrap}
+  .cmdbar b{color:#e8e2c8; font-weight:600; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis}
+  .cmd-feed{display:flex; flex-direction:column; gap:4px; max-height:150px;
+    overflow:hidden; font-size:9.5px; line-height:1.45}
+  .cmd-feed div{color:#8e957f; border-left:2px solid var(--line2); padding-left:6px}
+  .cmd-feed div.intent{color:#e0d8b8; border-color:var(--gold)}
+  .cmd-feed div.result{color:#8fd2b0; border-color:#4f8f6e}
+  .cmd-feed div.refuse{color:#e39a80; border-color:#a04b3c}
+  .cmd-feed div.order{color:#a6c4dd; border-color:#4a7fa8}
+  .ss.order{color:var(--gold)}
+  /* ---------- 玩家指挥：纯文字指令，不做鼠标框选 / 点地图 ---------- */
+  .pc-row{display:flex; gap:6px}
+  .pc-row input{flex:1; min-width:0; background:var(--panel); border:1px solid var(--line2);
+    color:#e8e2c8; font-size:10px; padding:5px 7px; outline:none; border-radius:2px}
+  .pc-row input:focus{border-color:var(--gold)}
+  .pc-row button, .pc-quick button, .pc-pad button{background:transparent; border:1px solid var(--line2);
+    color:#cfd0bd; font-size:9.5px; padding:5px 8px; cursor:pointer; white-space:nowrap;
+    border-radius:2px}
+  .pc-row button:hover, .pc-quick button:hover, .pc-pad button:hover{border-color:var(--gold); color:var(--gold)}
+  .pc-quick{display:flex; flex-wrap:wrap; gap:4px; margin-top:6px}
+  /* 三段式按键拼指令：选人 → 动作 → 据点，点满动作+据点自动下达 */
+  .pc-pad{margin-top:6px; display:flex; flex-direction:column; gap:3px}
+  .pc-pad .grp{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+  .pc-pad .lbl{font-size:9px; color:#6f775f; width:28px; flex:none; text-align:right}
+  .pc-pad button.sel{border-color:var(--gold); color:var(--gold); background:rgba(201,161,59,.12)}
+  .pc-feed{display:flex; flex-direction:column; gap:3px; margin-top:7px; max-height:96px;
+    overflow:hidden; font-size:9.5px; line-height:1.45}
+  .pc-feed div{color:#a6c4dd; border-left:2px solid #4a7fa8; padding-left:6px}
+  .pc-feed div.bad{color:#e39a80; border-color:#a04b3c}
+  .pc-feed div.ack{color:#8fd2b0; border-color:#4f8f6e}
+  .pc-tip{margin-top:6px; font-size:9px; color:#6f775f; line-height:1.5}
+  /* ---------- 团队框架：8 小队 · 拖放编队 · 右键下令 ---------- */
+  .raid-toggle{background:transparent; border:1px solid var(--line2); color:var(--gold);
+    font-size:9px; padding:2px 6px; cursor:pointer; border-radius:2px}
+  .raid-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px}
+  .raid-grp{border:1px solid var(--line2); border-radius:2px; padding:3px;
+    background:rgba(255,255,255,.02); min-height:44px}
+  .raid-grp.over{border-color:var(--gold); background:rgba(201,161,59,.12)}
+  .raid-grp.has-order{border-color:#4f8f6e}
+  .raid-gh{display:flex; align-items:center; gap:3px; font-size:9px; color:#8f987e;
+    margin-bottom:3px; cursor:context-menu}
+  .raid-gh b{color:#c9cbb6; font-weight:600}
+  .raid-gh .ord{margin-left:auto; color:#8fd2b0; font-size:8px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; max-width:52px}
+  .raid-slots{display:flex; gap:2px}
+  .raid-slot{position:relative; flex:1 1 0; min-width:0; height:25px; padding:2px 0 4px;
+    border:1px solid #343c30; border-radius:2px; background:#111710;
+    color:#d8d8c4; font:600 9px ui-monospace,monospace; text-align:center;
+    cursor:grab; user-select:none; overflow:hidden}
+  .raid-slot:active{cursor:grabbing}
+  .raid-slot.empty{border-style:dashed; color:#454d3d; cursor:default}
+  .raid-slot.dead{opacity:.38; filter:grayscale(1)}
+  .raid-slot.selected{border-color:var(--gold); box-shadow:0 0 0 1px rgba(201,161,59,.4)}
+  .raid-slot .hp{position:absolute; left:1px; right:1px; bottom:1px; height:2px;
+    background:#3a201c}
+  .raid-slot .hp i{display:block; height:100%; background:#5fae70}
+  .raid-slot .hp i.low{background:#d76d54}
+  .raid-slot .cl{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .raid-slot .solo{position:absolute; right:1px; top:0; font:700 8px ui-monospace,monospace;
+    color:#ffd166; text-shadow:0 1px 2px #000}
+  #raid-menu button.cancel{color:#e39a80; border-top:1px dashed var(--line2); margin-top:2px}
+  #raid-menu button.cancel:hover{background:#3a221d; border-color:#a04b3c; color:#ffb59a}
+  .raid-callouts{display:flex; flex-wrap:wrap; gap:3px; margin-bottom:6px;
+    padding-bottom:6px; border-bottom:1px dashed var(--line2)}
+  .raid-callouts .cl-title{width:100%; font-size:9px; color:#8f987e; margin-bottom:1px}
+  .raid-callouts button{flex:1 1 auto; font-size:9px; padding:3px 4px; line-height:1.3;
+    white-space:nowrap; border:1px solid #4a6b82; background:rgba(74,107,130,.14);
+    color:#a6c4dd; cursor:pointer}
+  .raid-callouts button:hover{border-color:var(--gold); color:var(--gold);
+    background:rgba(201,161,59,.12)}
+  .raid-tip{margin-top:5px; font-size:9px; color:#6f775f; line-height:1.5}
+  #raid-panel.disabled #raid-body{opacity:.35; pointer-events:none}
+  .raid-slot.drag{opacity:.4}
+  #raid-menu{position:fixed; z-index:20; min-width:132px; display:none;
+    background:#161c14; border:1px solid #8a7440; box-shadow:0 8px 26px #000a;
+    padding:4px; font-size:10px}
+  #raid-menu .mt{color:var(--gold); padding:2px 5px 5px; border-bottom:1px dashed var(--line2);
+    margin-bottom:3px; white-space:nowrap}
+  #raid-menu button{display:block; width:100%; text-align:left; background:transparent;
+    border:1px solid transparent; color:#d2d5c0; padding:4px 6px; font-size:10px; cursor:pointer}
+  #raid-menu button:hover{background:#2b3125; border-color:var(--gold); color:var(--gold)}
+  #raid-menu button:disabled{opacity:.35; cursor:default}
+  #raid-menu button.cancel:disabled:hover{background:transparent; border-color:var(--line2); color:#e39a80}
+  .ss.pc-order{color:#8fd2b0}
+  /* file:// 直开时浏览器会拦掉 ES module，给一张说明卡，别让人对着黑屏 */
+  #file-hint{
+    display:none; position:absolute; inset:0; z-index:6;
+    background:rgba(8,11,7,.94); color:#cfd4bd; padding:24px; overflow:auto;
+  }
+  #file-hint.show{display:flex; align-items:center; justify-content:center}
+  .fh-card{
+    max-width:600px; border:1px solid var(--line2); background:#0e120c;
+    padding:22px 24px; box-shadow:0 18px 46px rgba(0,0,0,.6);
+  }
+  .fh-card h3{margin:0 0 10px; font-size:15px; letter-spacing:.08em; color:#e6c877}
+  .fh-card p{margin:0 0 10px; font-size:12px; line-height:1.75; color:#a9b096}
+  .fh-card code{
+    font:11.5px ui-monospace,monospace; color:#e2dcc2; background:#161b13;
+    border:1px solid #2a3124; padding:2px 6px;
+  }
+  .fh-card ol{margin:8px 0 0 18px; padding:0; font-size:12px; line-height:1.95; color:#c4cab2}
+  .fh-card b{color:#f0e6c8}
+  .fh-note{margin-top:12px; font-size:11px; line-height:1.6; color:#77806a}
+  #viewhint{
+    position:absolute; right:8px; bottom:8px; font-size:9px; letter-spacing:.08em;
+    color:#efe9d7; pointer-events:none; text-shadow:0 1px 2px #000;
+    max-width:55%; text-align:right; padding:3px 5px; background:#101711cc;
+  }
+  .camera-controls{position:absolute; z-index:3; left:9px; bottom:8px; display:flex; align-items:end; gap:6px}
+  .camera-pan:not([hidden]){
+    display:grid; grid-template-columns:repeat(3,44px); grid-template-areas:". forward ." "left backward right";
+    gap:3px; touch-action:none; user-select:none; -webkit-touch-callout:none;
+  }
+  .camera-pan [data-camera-pan="forward"]{grid-area:forward}
+  .camera-pan [data-camera-pan="backward"]{grid-area:backward}
+  .camera-pan [data-camera-pan="left"]{grid-area:left}
+  .camera-pan [data-camera-pan="right"]{grid-area:right}
+  .camera-actions{display:grid; justify-items:start; gap:4px}
+  .camera-controls button, .squad-sides button{
+    border:1px solid #697261; background:#161f1bee; color:#e5e8d8;
+    border-radius:3px; padding:5px 8px; font:inherit; font-size:11px; cursor:pointer;
+  }
+  .camera-controls button:hover, .squad-sides button:hover{border-color:var(--gold); color:var(--gold)}
+  .camera-actions button[aria-pressed="true"]{border-color:var(--gold); color:var(--gold); background:#353021}
+  .camera-pan button{min-width:44px; min-height:44px; padding:0 3px; white-space:nowrap}
+  .camera-pan button:active{border-color:var(--gold); color:var(--gold); background:#353021}
+  .touch-viewhint{display:none}
+  @media (pointer:coarse){
+    .touch-viewhint{display:inline}
+    .mouse-viewhint{display:none}
+  }
+  .ov{
+    position:absolute; top:9px; display:flex; align-items:center; gap:5px;
+    font:800 12px/1 ui-monospace,monospace; letter-spacing:.04em;
+    padding:5px 9px; pointer-events:none; background:rgba(8,11,7,.66);
+  }
+  .ov-l{left:9px; color:#a6d0f2; border:1px solid rgba(91,155,216,.34)}
+  .ov-r{right:9px; color:#efb09c; border:1px solid rgba(196,85,60,.36)}
+  .ov::before{content:''; width:6px; height:6px; border-radius:50%; background:currentColor}
+  #chase-hud:not([hidden]){
+    position:absolute; z-index:4; inset:9px 9px auto; display:flex; justify-content:space-between; gap:8px;
+    pointer-events:none;
+  }
+  .chase-health{
+    width:min(174px,calc(50% - 4px)); padding:6px 8px; border:1px solid #526d7c; background:#111a1bee;
+    border-radius:3px; color:#e6eff1; --health-color:#69b7e6;
+  }
+  .chase-health[data-hostile="true"]{border-color:#965044; background:#231714ee; --health-color:#e56752}
+  .chase-health-label{display:flex; justify-content:space-between; gap:5px; align-items:baseline; font-size:11px}
+  .chase-health-label strong{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .chase-health-label span{font:700 10px/1 ui-monospace,monospace; white-space:nowrap}
+  .chase-health meter{display:block; width:100%; height:8px; margin-top:4px; appearance:none}
+  .chase-health meter::-webkit-meter-bar{background:#080c0c; border:0; border-radius:1px; height:8px}
+  .chase-health meter::-webkit-meter-optimum-value{background:var(--health-color); border-radius:1px}
+  .chase-health meter::-moz-meter-bar{background:var(--health-color)}
+
+  .side{display:flex; flex-direction:column; gap:10px}
+  .panel{background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line); padding:8px 9px 9px}
+  .ph{
+    display:flex; align-items:center; gap:6px; font-size:10.5px; letter-spacing:.16em;
+    color:var(--gold); font-weight:700; padding-bottom:6px; margin-bottom:7px;
+    border-bottom:1px dashed rgba(220,190,106,.18);
+  }
+  .ph::before{content:""; width:3px; height:10px; background:var(--gold); opacity:.8}
+  .ph .sub{font-size:9px; letter-spacing:0; color:#7c8469; font-weight:400; margin-left:auto}
+
+  /* 据点行 */
+  .nrow{display:flex; align-items:center; gap:7px; padding:4px 2px; border-bottom:1px solid rgba(255,255,255,.035)}
+  button.nrow, button.srow{
+    width:100%; background:transparent; border-radius:0; color:inherit;
+    font-family:inherit; text-align:left; cursor:pointer;
+  }
+  button.nrow{border-width:0 0 1px; border-style:solid}
+  button.nrow:hover, button.srow:hover{background:rgba(226,210,168,.09)}
+  .camera-controls button:focus-visible, .squad-sides button:focus-visible,
+  button.nrow:focus-visible, button.srow:focus-visible{outline:1px solid var(--gold); outline-offset:-1px}
+  .nrow:last-child{border-bottom:0}
+  #service-list{margin-top:8px; border-top:1px solid var(--line2)}
+  #service-list summary{padding:7px 3px; cursor:pointer; color:var(--gold)}
+  .service-items{max-height:min(245px, 32vh); overflow-y:auto}
+  #service-list .service-row{width:100%; justify-content:space-between; align-items:baseline; text-align:left}
+  .service-status{flex:0 1 auto; color:#a8b292; font-size:10px; text-align:right}
+  .service-status[data-side="p"]{color:#8ec4ef}
+  .service-status[data-side="e"]{color:#e39a80}
+  .ndot{width:8px; height:8px; border-radius:50%; border:1.5px solid #5d6552; flex:0 0 auto}
+  .ndot.p{background:var(--p); border-color:#a6d0f2; box-shadow:0 0 8px rgba(91,155,216,.7)}
+  .ndot.e{background:var(--e); border-color:#efb09c; box-shadow:0 0 8px rgba(196,85,60,.7)}
+  .nn{font-size:11px; color:#cfd0bd; flex:0 0 auto; width:56px; white-space:nowrap}
+  .nbar{position:relative; flex:1 1 auto; height:4px; background:rgba(255,255,255,.08); min-width:24px}
+  .nbar i{position:absolute; left:0; top:0; bottom:0; width:0; transition:width .14s linear}
+  .nc{font:700 9.5px ui-monospace,monospace; color:#7c8469; width:30px; text-align:right; flex:0 0 auto}
+  .nc.p{color:#8ec4ef}
+  .nc.e{color:#e39a80}
+  .arathi-node-clock{color:var(--gold); font-size:9px; white-space:nowrap}
+  .frost-objective-group + .frost-objective-group{margin-top:6px}
+  .frost-objective-title{font-size:10px; color:#a5ab94; margin:0 0 2px; font-weight:600}
+  .frost-objective .nn{width:auto; min-width:0; overflow:hidden; text-overflow:ellipsis}
+  .frost-objective .nbar{min-width:14px}
+  .frost-objective-state{margin-left:auto; color:#a8ad98; font-size:10px; white-space:nowrap}
+  .frost-objective-state[data-state=active]{color:#ffe08a}
+  .frost-objective-state[data-state=burning]{color:#f5a07d}
+  .frost-objective-state[data-state=lost]{color:#9a9388}
+  .frost-build-view{
+    position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:3;
+    display:flex; align-items:center; gap:4px; padding:5px;
+    background:#151d18eb; border:1px solid #697261; border-radius:4px;
+    white-space:nowrap; font-size:11px; color:#eee6ca;
+  }
+  .frost-build-view[hidden]{display:none}
+  .stagewrap:has(.cmdbar:not(.hidden)) .frost-build-view{top:40px}
+  .frost-build-view span{padding:0 4px}
+  .frost-build-view button{
+    min-height:28px; padding:3px 6px; border:1px solid #697261; border-radius:3px;
+    background:#1d2820; color:inherit; font:inherit; cursor:pointer;
+  }
+  .frost-build-view button[aria-pressed=true], .frost-build-view button:hover{
+    color:var(--gold); border-color:var(--gold);
+  }
+  .frost-readiness{display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:10px}
+  #frost-readiness-p{color:#8ec4ef}
+  #frost-readiness-e{color:#e39a80}
+  .frost-recon{margin-top:5px; font-size:10px; color:#f0d395}
+
+  /* 名单行 */
+  .srow{display:grid; grid-template-columns:13px 4.25em 2.4em minmax(0,1fr);
+    align-items:center; gap:6px; padding:2.5px 2px; font-size:10.5px}
+  button.srow{border:1px solid transparent}
+  button.srow[aria-pressed=true], .squad-sides button[aria-pressed=true]{
+    color:#f7e6b0; background:#332b1a; border-color:#9d824b;
+  }
+  .squad-sides{display:flex; gap:5px; margin-left:auto; letter-spacing:0}
+  .squad-sides button{padding:2px 6px; font-size:10px}
+  #squad{max-height:278px; overflow:auto; scrollbar-width:thin}
+  #squad-support:not(:empty){margin-top:4px; border-top:1px dashed var(--line2)}
+  button.npc-row{grid-template-columns:13px minmax(0,1fr) 0 minmax(0,1fr)}
+  .sdot{width:13px; height:13px; border-radius:50%; background:#5b9bd8;
+    background-size:84% 84%; background-repeat:no-repeat; background-position:center}
+  .sdot.p{box-shadow:inset 0 0 0 1.5px #5b9bd8}
+  .sdot.e{box-shadow:inset 0 0 0 1.5px #ce785f}
+  .sn{color:#b9bda8; white-space:nowrap}
+  .st{color:#8c7a4e; font-size:9.5px; white-space:nowrap}
+  .ss{text-align:right; font:600 9.5px ui-monospace,monospace; color:#6f775f;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ss.push{color:#e39a80}
+  .ss.back{color:#8ec4ef}
+  .ss.fight{color:#f0c96a}
+  .ss.flag{color:#ffe08a; font-weight:800}
+  .ss.dead{color:#4e5545}
+  .empty{font-size:10px; color:#5d6552; padding:5px 2px; line-height:1.5}
+
+  .meta{font-size:9.5px; color:#7c8469; margin-top:7px; line-height:1.6}
+  .meta b{color:#a9ae96; font-weight:600}
+
+  /* ---------- 底部 ---------- */
+  #bottom{border:1px solid var(--line); background:linear-gradient(180deg,#161c15,#11160f); padding:10px 12px 12px}
+  .fightbar{display:flex; align-items:center; gap:14px}
+  .fstat{display:flex; flex-direction:column; gap:2px}
+  .fstat span{font-size:11.5px; letter-spacing:.2em; color:var(--gold); font-weight:700}
+  .fstat em{font-style:normal; font:600 10px ui-monospace,monospace; color:#8e957f}
+  .feed{display:flex; gap:8px; flex-wrap:wrap; font-size:10px; color:#8e957f; flex:1 1 auto; min-width:0}
+  .feed span{padding:2px 7px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.06);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px}
+  .feed span:first-child{color:#e0d8b8; border-color:rgba(220,190,106,.24)}
+  .spd{display:flex; gap:3px; margin-left:auto; flex:0 0 auto}
+  .spd button{
+    background:transparent; border:1px solid #3a4535; color:#8e957f;
+    font:700 10.5px ui-monospace,monospace; padding:5px 8px; cursor:pointer;
+  }
+  .spd button.on{background:rgba(220,190,106,.16); color:var(--gold); border-color:#7d6a3c}
+
+  /* ---------- 备战与入局 ---------- */
+  #prep:not([hidden]){
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:18;
+    display:grid; gap:16px; width:min(420px,calc(100% - 28px));
+    max-height:calc(100dvh - 28px); overflow:auto; padding:clamp(15px,4vw,22px);
+    background:linear-gradient(145deg,#262e21,#131911);
+    border:1px solid #746746; border-top:2px solid var(--gold); border-radius:5px;
+    box-shadow:0 20px 64px #000c;
+  }
+  .prep-heading{display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px}
+  #entry-title{margin:0; font-size:21px; color:var(--gold)}
+  #prep-countdown{color:#d6c992; font-size:12px; white-space:nowrap}
+  #prep-clock{font-size:28px; font-variant-numeric:tabular-nums}
+  #prep-clock.urgent{color:#ffb28b}
+  #entry-description{margin:6px 0 0; color:#c2c6b5; font-size:13px; line-height:1.55}
+  #entry-form{display:grid; gap:8px; min-width:0}
+  #entry-spec, .entry-actions button{
+    min-height:44px; padding:8px 12px; color:var(--ink); font:inherit; font-size:14px;
+    border:1px solid var(--line2); border-radius:3px; background:#10160f; cursor:pointer;
+  }
+  #entry-spec{min-width:0}
+  .entry-actions{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  #entry-join:not(:disabled){background:#3b3924; color:#f3e4ac; border-color:#807042; font-weight:700}
+  #entry-join:disabled{color:#8e957f; cursor:default}
+  #prep :is(button,select):hover:not(:disabled){border-color:var(--gold)}
+  #prep :is(button,select):focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+  @media (min-width:861px){
+    #prep:not([hidden]){width:min(420px,36vw)}
+  }
+
+  /* ---------- 结算 ---------- */  #result{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    background:rgba(4,6,4,.78); backdrop-filter:blur(3px); padding:20px;
+  }
+  #result.hidden{display:none}
+  .rbox{
+    width:min(640px,100%); max-height:100%; overflow:auto; padding:22px 22px 20px;
+    background:linear-gradient(180deg,#1c2319,#12170f);
+    border:1px solid #4a553f;
+    box-shadow:0 30px 80px rgba(0,0,0,.8), inset 0 0 0 1px rgba(220,190,106,.08);
+    animation:rin .28s ease-out;
+  }
+  @keyframes rin{from{opacity:0; transform:translateY(12px) scale(.97)} to{opacity:1; transform:none}}
+  .rtitle{font-size:19px; letter-spacing:.16em; font-weight:800; margin-bottom:14px}
+  .rtitle.win{color:#9fd4a8}
+  .rtitle.lose{color:#e08a72}
+  .rtitle.draw{color:#dcc98a}
+  .rrow{display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.055); font-size:12px}
+  .rrow i{font-style:normal; color:#8e957f}
+  .rrow b{font-variant-numeric:tabular-nums; color:#e6e4d2}
+  /* 赛后逐人统计：两栏并排，栏内可滚动，不把结算框撑到屏幕外 */
+  #r-detail{margin-top:12px; border-top:1px solid rgba(220,190,106,.18); padding-top:10px}
+  .rd-cols{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+  .rd-side h4{
+    margin:0 0 6px; font-size:11px; letter-spacing:.12em; font-weight:700;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .rd-side.p h4{color:#7fb0e0}
+  .rd-side.e h4{color:#e08a72}
+  .rd-side h4 span{font-variant-numeric:tabular-nums; font-weight:400; color:#8e957f; letter-spacing:0}
+  .rd-scroll{max-height:min(300px,42vh); overflow:auto; border:1px solid rgba(255,255,255,.07)}
+  table.rdt{width:100%; border-collapse:collapse; font-size:10.5px; font-variant-numeric:tabular-nums}
+  table.rdt th{
+    position:sticky; top:0; background:#222a1d; color:#8e957f; font-weight:500;
+    text-align:right; padding:4px 5px; border-bottom:1px solid rgba(220,190,106,.16); white-space:nowrap;
+  }
+  table.rdt th:first-child{text-align:left}
+  table.rdt td{padding:3px 5px; text-align:right; border-bottom:1px solid rgba(255,255,255,.04); color:#d8d6c4; white-space:nowrap}
+  table.rdt td:first-child{text-align:left; color:#e6e4d2}
+  table.rdt tr.rd-top td:first-child{color:var(--gold)}
+  .rd-name{display:inline-flex; align-items:center; gap:4px}
+  .rd-dot{width:8px; height:8px; border-radius:50%; flex:0 0 auto; background-color:#888}
+  #r-note{font-size:11px; color:#8e957f; line-height:1.6; margin:13px 0 16px}
+  #r-btn{
+    width:100%; padding:11px; cursor:pointer;
+    background:linear-gradient(180deg,#3a4a30,#26301f); border:1px solid #6d7a52;
+    color:#f0e6c8; font-size:13px; letter-spacing:.14em; font-weight:700;
+  }
+  #r-btn:hover{border-color:var(--gold); background:linear-gradient(180deg,#4a5c3c,#2c3824)}
+
+  /* ---------- 入局位置 ---------- */
+  #entry-marker{
+    position:absolute; z-index:2; pointer-events:none; transform:translate(-50%,-100%);
+    padding:4px 7px; background:#111a18f2; border:1px solid #8ab4cf; color:#d9eeff;
+    font-size:11px; font-weight:700; white-space:nowrap;
+  }
+  #entry-marker::after{
+    content:""; position:absolute; top:100%; left:50%; width:1px; height:7px; background:#8ab4cf;
+  }
+
+  /* ---------- 职业配置 ---------- */
+  #lineup-modal{
+    position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center;
+    background:rgba(4,6,4,.78); backdrop-filter:blur(3px); padding:20px;
+  }
+  #lineup-modal.hidden{display:none}
+  .lu-box{
+    width:min(560px,100%); max-height:86vh; overflow:auto;
+    background:linear-gradient(180deg,#1c2319,#12170f); border:1px solid #4a553f;
+    box-shadow:0 30px 80px rgba(0,0,0,.8), inset 0 0 0 1px rgba(220,190,106,.08);
+  }
+  .lu-head{
+    display:flex; align-items:baseline; gap:10px; padding:14px 14px 10px;
+    border-bottom:1px dashed rgba(220,190,106,.18); font-size:13px; letter-spacing:.12em; color:var(--gold);
+  }
+  .lu-head span{font-size:10px; letter-spacing:0; color:#7c8469}
+  .lu-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:7px; padding:12px 14px}
+  .lu-row{display:flex; align-items:center; gap:6px; font-size:11px}
+  .lu-row b{width:14px; color:#7c8469; font-weight:400}
+  .lu-row i{width:17px; height:17px; border-radius:50%; flex:0 0 auto; border:1px solid rgba(0,0,0,.5);
+    background-size:84% 84%; background-repeat:no-repeat; background-position:center}
+  .lu-row select{
+    flex:1 1 auto; min-width:0; background:#10160f; color:var(--ink);
+    border:1px solid var(--line2); padding:4px 5px; font-size:11px;
+  }
+  .lu-foot{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; padding:10px 14px 14px}
+  .lu-foot button{
+    background:transparent; border:1px solid var(--line2); color:#9aa287;
+    padding:7px 12px; font-size:11px; letter-spacing:.06em; cursor:pointer;
+  }
+  .lu-foot #lu-apply{border-color:#7d6a3c; color:var(--gold); background:rgba(220,190,106,.10)}
+  .lu-foot button:hover{border-color:var(--gold); color:var(--gold)}
+
+  @media (max-width:860px){
+    body{
+      padding:9px max(8px,env(safe-area-inset-right)) 16px max(8px,env(safe-area-inset-left));
+    }
+    .main{grid-template-columns:minmax(0,1fr)}
+    .camera-controls{bottom:30px}
+    #viewhint{max-width:calc(100% - 16px)}
+    .top{gap:7px; padding-bottom:9px; margin-bottom:9px}
+    .stat{min-width:46px; padding:3px 7px}
+    .stat b{font-size:13px}
+    .scorebox{margin-left:0; order:3; flex:1 1 100%; justify-content:center}
+    #btn-restart{order:2; margin-left:auto; padding:5px 9px; font-size:10px}
+    .ov{font-size:10px; padding:3px 6px}
+    .brand b{font-size:16px; letter-spacing:.2em}
+    .brand span{display:none}
+    .lu-grid{grid-template-columns:repeat(2,1fr)}
+    .feed{display:none}
+    .fightbar:has(.ctf-feed){flex-wrap:wrap}
+    .scorebox .obar{width:60px}
+  }
+  @media (min-width:861px){
+    .wrap[data-battlefield="frostpass"] #stage3d{aspect-ratio:5/6}
+  }
+  @media (max-width:650px){
+    .wrap[data-battlefield="frostpass"] #stage3d{
+      aspect-ratio:4/5; min-height:0; max-height:max(260px, calc(100dvh - 215px));
+    }
+  }
+  @media (max-width:540px){
+    .rd-cols{grid-template-columns:minmax(0,1fr)}
+    .rd-scroll{max-height:144px}
+  }
+  .visual-editor-link { white-space: nowrap; color: #efe2a4; font-size: 13px; text-decoration: none; padding: 6px 8px; border: 1px solid #766b43; border-radius: 4px; }
+  .visual-editor-link:hover { background: #28251a; }
+  #visual-config-status { position: absolute; left: 12px; bottom: 12px; z-index: 4; color: #f9dfa7; background: #242015; padding: 5px 8px; border-radius: 4px; font-size: 12px; pointer-events: none; }
+
+  /* 背后视角：场景占满视口，原有面板作为 HUD 叠加。 */
+  #battle-name{display:none}
+  body:has(>.wrap[data-chase]){overflow:hidden}
+  .wrap[data-chase]{
+    position:fixed; inset:0; max-width:none; margin:0; isolation:isolate; background:#080b07;
+    --chase-gap:clamp(7px,1vw,14px);
+    --chase-health-top:calc(var(--chase-gap) + 36px);
+    --chase-side-top:calc(var(--chase-health-top) + 48px);
+    --chase-side-width:clamp(142px,38vw,240px);
+    --chase-panel-bg:rgba(13,19,15,.89);
+    --chase-left:max(var(--chase-gap),env(safe-area-inset-left));
+    --chase-right:max(var(--chase-gap),env(safe-area-inset-right));
+  }
+  .wrap[data-chase] .top{
+    position:absolute; z-index:6; top:var(--chase-gap); left:50%; transform:translateX(-50%);
+    width:max-content; max-width:calc(100% - 2 * var(--chase-gap)); margin:0; padding:3px 7px;
+    flex-wrap:nowrap; gap:7px; height:32px; white-space:nowrap;
+    border:1px solid var(--line2); border-radius:4px; background:var(--chase-panel-bg); pointer-events:none;
+  }
+  .wrap[data-chase] .top > :not(#battle-name,.scorebox,.battle-clock){display:none}
+  .wrap[data-chase] #battle-name{display:block; font-size:12px; color:var(--gold)}
+  .wrap[data-chase] .scorebox{
+    flex:none; order:0; margin:0; padding:0; gap:5px; border:0; background:none;
+  }
+  .wrap[data-chase] .scorebox b{font-size:13px; min-width:0}
+  .wrap[data-chase] .scorebox .obar{width:clamp(12px,4vw,62px)}
+  .wrap[data-chase] .battle-clock{
+    flex-direction:row; align-items:baseline; gap:4px; padding:0 0 0 7px; min-width:0;
+    border:0; border-left:1px solid var(--line2); background:none;
+  }
+  .wrap[data-chase] .battle-clock b{font-size:12px}
+  .wrap[data-chase] .main{
+    position:absolute; inset:0;
+    padding:var(--chase-side-top) var(--chase-right) max(var(--chase-gap),env(safe-area-inset-bottom)) var(--chase-left);
+    grid-template-columns:var(--chase-side-width) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto auto;
+    align-items:stretch; gap:0 var(--chase-gap); pointer-events:none;
+  }
+  .wrap[data-chase] .battle-view{display:contents}
+  .wrap[data-chase] .stagewrap{position:absolute; inset:0; border:0; box-shadow:none}
+  .wrap[data-chase] .stagewrap #stage3d{
+    height:100%; min-height:0; max-height:none; aspect-ratio:auto; pointer-events:auto;
+  }
+  .wrap[data-chase] :is(.ov,.cmdbar,.hq-controls,.frost-build-view,#bottom,
+    #player-command-panel,#objective-panel,#squad-sides,#squad-panel .meta){display:none}
+  .wrap[data-chase] #chase-hud{inset:var(--chase-health-top) var(--chase-right) auto var(--chase-left)}
+  .wrap[data-chase] .camera-controls{
+    top:var(--chase-side-top); right:var(--chase-right); bottom:auto; left:auto; pointer-events:auto;
+  }
+  .wrap[data-chase] .camera-actions{justify-items:end}
+  .wrap[data-chase] #viewhint{right:var(--chase-gap); bottom:var(--chase-gap)}
+  .wrap[data-chase] .side{
+    grid-column:1; grid-row:1/-1; z-index:4; min-height:0;
+    display:grid; grid-template-rows:minmax(0,1fr) auto; gap:7px;
+  }
+  .wrap[data-chase] .side .panel,
+  .wrap[data-chase] #character-panel:not([hidden]){
+    background:var(--chase-panel-bg); border:1px solid var(--line2); border-radius:4px;
+  }
+  .wrap[data-chase] #squad-panel{
+    grid-row:1; align-self:start; display:flex; flex-direction:column; max-height:100%; pointer-events:auto;
+  }
+  .wrap[data-chase] #squad-panel .ph{flex:none}
+  .wrap[data-chase] #squad{min-height:0; max-height:none; overscroll-behavior:contain}
+  .wrap[data-chase] #commander-panel{grid-row:2; overflow:hidden}
+  .wrap[data-chase] #commander-panel .ph{white-space:nowrap; letter-spacing:0; gap:4px}
+  .wrap[data-chase] #cmd-feed{max-height:min(110px,15dvh)}
+  .wrap[data-chase] #character-panel:not([hidden]){
+    grid-column:2; grid-row:3; z-index:5; justify-self:end; width:min(100%,740px);
+    min-width:0; margin-top:7px; pointer-events:auto;
+  }
+  .character-actions{display:flex; gap:5px; min-width:0}
+  .wrap[data-chase] #character-skills{
+    display:flex; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-inline:contain;
+  }
+  .wrap[data-chase] :is(#squad,#character-skills){
+    scrollbar-width:thin; scrollbar-color:#59624f #121912;
+  }
+  .wrap[data-chase] #character-skills button{flex:1 0 80px}
+  #character-mount{flex:none; min-width:68px; padding:4px; font-size:11px; border-color:#827143}
+  #character-mount.mount-active{color:var(--gold); background:#353021}
+  .wrap[data-chase] .character-keys{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  @media (any-pointer:coarse){
+    .wrap[data-chase] .character-touch:not([hidden]){
+      position:static; grid-column:1/-1; grid-row:2; gap:4px; margin-top:7px;
+    }
+    .wrap[data-chase] .character-touch > div{gap:2px}
+    .wrap[data-chase] .character-touch button{padding-inline:4px}
+    .wrap[data-chase] .camera-actions button{min-height:36px}
+  }
+  @media (max-width:650px), (any-pointer:coarse){
+    .wrap[data-chase] .side{grid-row:1}
+    .wrap[data-chase] #character-panel:not([hidden]){grid-column:1/-1; justify-self:stretch}
+  }
+  @media (max-width:520px){
+    .wrap[data-chase] .srow{grid-template-columns:13px minmax(0,1fr) minmax(0,.85fr); gap:4px}
+    .wrap[data-chase] .srow .st{display:none}
+    .wrap[data-chase] .srow .sn{overflow:hidden; text-overflow:ellipsis}
+  }
+  @media (max-height:460px) and (orientation:landscape){
+    .wrap[data-chase] .side{grid-row:1/-1}
+    .wrap[data-chase] :is(#character-panel,#character-touch):not([hidden]){grid-column:2}
+    .wrap[data-chase] .camera-actions{
+      display:flex; flex-wrap:wrap; justify-content:flex-end;
+      max-width:calc(100vw - var(--chase-side-width) - 3 * var(--chase-gap));
+    }
+  }
+  @media (any-pointer:coarse){
+    .wrap[data-chase] .side{grid-row:1}
+    .wrap[data-chase] #character-touch:not([hidden]){
+      grid-column:1; grid-row:3; align-self:end; justify-self:start; display:grid; gap:5px; z-index:5;
+    }
+    .wrap[data-chase] #character-panel:not([hidden]){
+      grid-column:2; align-self:end; justify-self:end; justify-items:end;
+      width:100%; padding:0; border:0; background:none; pointer-events:none; gap:5px;
+    }
+    .wrap[data-chase] .character-info{
+      justify-content:flex-end; padding:3px 6px; border-radius:4px; background:var(--chase-panel-bg);
+    }
+    .wrap[data-chase] .character-info:not(:has(span:not(:empty))){display:none}
+    .wrap[data-chase] .character-actions{
+      --skill-size:clamp(46px,13vw,56px);
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+      width:min(100%,calc(3 * var(--skill-size) + 10px));
+    }
+    .wrap[data-chase] #character-skills{display:contents}
+    .wrap[data-chase] :is(#character-skills button,#character-mount){
+      display:grid; place-content:center; justify-items:center; position:relative;
+      width:100%; min-width:0; min-height:0; aspect-ratio:1; border-radius:50%;
+      padding:3px; font-size:10px; line-height:1.15; text-align:center; overflow:hidden;
+      pointer-events:auto; touch-action:manipulation; box-shadow:0 2px 5px #0009;
+    }
+    .wrap[data-chase] #character-mount{grid-column:3}
+    .wrap[data-chase] #character-skills :is(kbd,small){display:none}
+    .wrap[data-chase] .character-skill-name{max-width:3.8em; overflow-wrap:anywhere}
+    .wrap[data-chase] #character-skills button.on-cooldown::after{
+      content:attr(data-cooldown); position:absolute; bottom:2px; left:50%; transform:translateX(-50%);
+      font:700 8px/1.2 ui-monospace,monospace; color:var(--gold);
+    }
+    @media (max-height:460px) and (orientation:landscape) and (min-width:520px){
+      .wrap[data-chase]{--chase-side-width:clamp(218px,38vw,240px)}
+      .wrap[data-chase] #character-touch:not([hidden]){grid-template-columns:auto auto; align-items:end}
+      .wrap[data-chase] .touch-targets{grid-template-columns:repeat(3,minmax(44px,1fr))}
+    }
+  }
+</style>
+</head>
+<body>
+<section id="prep" role="dialog" aria-labelledby="entry-title" aria-describedby="entry-description" tabindex="-1" hidden>
+  <div>
+    <div class="prep-heading">
+      <h2 id="entry-title">备战</h2>
+      <span id="prep-countdown" role="timer"><b id="prep-clock">60</b> 秒后开战</span>
+    </div>
+    <p id="entry-description" role="status"></p>
+    <p class="orientation-hint">将手机横过来，方便同时移动和施法。</p>
+  </div>
+  <form id="entry-form">
+    <select id="entry-spec" aria-label="职业专精"><option value="">选择职业专精</option></select>
+    <div class="entry-actions">
+      <button type="button" id="entry-watch">开始观战</button>
+      <button type="submit" id="entry-join" disabled>确认入局</button>
+    </div>
+  </form>
+</section>
+
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand"><b>战场模拟</b><span id="battle-subtitle">15 对 15 · 开旗战</span></div>
+    <strong id="battle-name">阿拉希盆地</strong>
+    <select id="battlefield" aria-label="战场" disabled>
+      <option value="arathi">阿拉希盆地</option>
+      <option value="canyon">战歌峡谷</option>
+      <option value="frostpass">霜狼山谷</option>
+    </select>
+    <select id="rules-profile" aria-label="战场规则" title="切换规则会重开一局" disabled>
+      <option value="standard">模拟器规则</option>
+      <option value="wotlk">3.3.5a 参考规则</option>
+    </select>
+    <div class="stat"><i>战 次</i><b id="wave">1</b></div>
+    <div class="scorebox">
+      <b class="sp" id="sc-p">0</b>
+      <span class="obar"><i id="bar-p"></i></span>
+      <span class="tgt" id="score-target">2000</span>
+      <span class="obar"><i id="bar-e"></i></span>
+      <b class="se" id="sc-e">0</b>
+    </div>
+    <div class="stat battle-clock"><i id="clock-label">剩余</i><b id="clock">150</b></div>
+    <a class="visual-editor-link" id="visual-editor-link" href="visual-editor.html">外观配置</a>
+    <button id="btn-lineup">配置职业</button>
+    <button id="btn-mode">阵容模式<i>评级</i></button>
+    <button id="btn-fair">公平模式<i>开</i></button>
+    <button id="btn-restart">重开一局</button>
+  </div>
+
+  <div class="main">
+    <div class="battle-view">
+      <div class="stagewrap">
+        <div id="visual-config-status" role="status" hidden></div>
+        <div id="battlefield-status" role="status" hidden></div>
+        <div id="stage3d" tabindex="-1">
+          <span id="entry-marker" aria-hidden="true" hidden>待入局</span>
+          <div id="character-feedback" hidden>
+            <span id="character-feedback-text" role="status"></span><span id="character-cast-time" aria-hidden="true" hidden></span>
+            <progress id="character-cast-progress" max="1" value="0" aria-label="施法进度" hidden></progress>
+          </div>
+        </div>
+        <div id="cmdbar" class="cmdbar hidden">
+          <span class="cmd-tag">指 挥 意 图</span>
+          <b id="cmd-intent">—</b>
+        </div>
+        <div id="file-hint">
+          <div class="fh-card">
+            <h3>3D 版需要通过本地服务器打开</h3>
+            <p>浏览器不允许 <code>file://</code> 页面加载 ES module，three.js 和 3D 渲染层会被安全策略直接拦掉，
+               所以双击 index.html 只会看到黑屏。换一种打开方式即可：</p>
+            <div class="fh-note">请通过 TapTap 打开游戏，或在解压后的游戏目录运行 <code>python3 -m http.server 8123</code>，再访问 <code>http://127.0.0.1:8123/</code>。</div>
+          </div>
+        </div>
+        <div class="ov ov-l" id="hud-p">15</div>
+        <div class="ov ov-r" id="hud-e">15</div>
+        <div id="chase-hud" hidden>
+          <div class="chase-health" id="chase-self">
+            <div class="chase-health-label"><strong></strong><span></span></div>
+            <meter min="0" max="1" value="0" aria-label="自身生命"></meter>
+          </div>
+          <div class="chase-health" id="chase-target" hidden>
+            <div class="chase-health-label"><strong></strong><span></span></div>
+            <meter min="0" max="1" value="0" aria-label="目标生命"></meter>
+          </div>
+        </div>
+        <div class="camera-controls" role="group" aria-label="镜头">
+          <div class="camera-pan" id="camera-pan" role="group" aria-label="按当前视角平移" hidden>
+            <button type="button" data-camera-pan="forward" aria-label="向前平移">↑ 前</button>
+            <button type="button" data-camera-pan="left" aria-label="向左平移">← 左</button>
+            <button type="button" data-camera-pan="backward" aria-label="向后平移">↓ 后</button>
+            <button type="button" data-camera-pan="right" aria-label="向右平移">→ 右</button>
+          </div>
+          <div class="camera-actions">
+            <button type="button" id="camera-overview">全图</button>
+            <button type="button" id="camera-perspective" aria-pressed="false" hidden>背后视角</button>
+            <button type="button" id="camera-release" hidden>解除跟随</button>
+            <button type="button" id="character-control" aria-pressed="false" hidden>控制角色</button>
+          </div>
+        </div>
+        <div id="viewhint">
+          <span id="orbit-viewhint">
+            <span class="mouse-viewhint">左拖旋转 · 右拖或 WASD／方向键平移 · 滚轮缩放 · H 去向虚线</span>
+            <span class="touch-viewhint">单指旋转 · 双指缩放和平移</span>
+          </span>
+          <span id="chase-viewhint" hidden>背后视角 · 点击选人 · Tab 切换附近敌人 · Esc 解除跟随</span>
+        </div>
+      </div>
+      <div class="character-touch" id="character-touch" hidden>
+        <button type="button" id="character-joystick" aria-label="移动摇杆" tabindex="-1"><span aria-hidden="true"></span></button>
+        <div class="touch-targets" role="group" aria-label="跳跃和选目标">
+          <button type="button" id="character-jump">跳跃</button>
+          <button type="button" data-target="aim">选准星</button>
+          <button type="button" data-target="enemy">敌方</button>
+          <button type="button" data-target="ally">友方</button>
+          <button type="button" data-target="self">自身</button>
+        </div>
+      </div>
+      <div id="character-panel" aria-label="角色控制" hidden>
+        <div class="character-info">
+          <span id="character-status"></span>
+          <span id="character-message" role="status"></span>
+        </div>
+        <div class="character-actions" role="group" aria-label="技能与坐骑">
+          <div id="character-skills" role="group" aria-label="主动技能"></div>
+          <button type="button" id="character-mount">
+            <span id="character-mount-name">召唤坐骑</span>
+          </button>
+        </div>
+        <div class="character-keys">WASD 移动 · 空格跳跃 · 右拖转向 · 左键选人 · 1–6 施放技能 · Tab 附近敌人 · Q 友方 · F 自身 · Esc 交还 AI</div>
+      </div>
+      <div id="bottom"></div>
+    </div>
+
+    <div class="side">
+      <div class="panel" id="player-command-panel" hidden>
+        <div class="ph">玩 家 指 挥</div>
+        <div class="pc-row" id="pc-delegate-row" style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+          <button id="pc-delegate" type="button" style="flex:none; border-color:var(--gold); color:var(--gold);">指挥托管：开</button>
+          <span style="font-size:10px; color:#8a927a; line-height:1.4;">开启后部队默认由 AI 指挥官调度；团队框架与输入框仍可随时下达命令，玩家命令优先生效</span>
+        </div>
+        <div id="raid-callouts" class="raid-callouts">
+          <span class="cl-title">常用话术 · 一点即下达整句</span>
+          <button type="button" data-callout="1铁2木3矿，4队猎人守家">1铁2木3矿·4队守家</button>
+          <button type="button" data-callout="盗贼去偷农场">盗贼偷农场</button>
+          <button type="button" data-callout="盗贼去偷矿洞">盗贼偷矿洞</button>
+          <button type="button" data-callout="铁被开了，全员回防铁匠铺">全员回防铁</button>
+          <button type="button" data-callout="全队来矿">全队来矿</button>
+        </div>
+        <div class="pc-row">
+          <input id="pc-input" type="text" autocomplete="off" spellcheck="false"
+            placeholder="例：治疗 防守 铁匠铺 / 潜行 偷点 农场 / 5人 突击矿洞">
+          <button id="pc-send" type="button">下达</button>
+        </div>
+        <div class="pc-tip">按职业 · 性格 · 人数选人（团队框架做不到的场景）｜ 一队~八队读真实编队 ｜ 打「help」看全部别名</div>
+        <div id="pc-feed" class="pc-feed"></div>
+      </div>
+      <div class="panel" id="raid-panel">
+        <div class="ph">团 队 框 架<span class="sub"><button type="button" id="raid-toggle" class="raid-toggle">收起</button></span></div>
+        <div id="raid-body">
+          <div id="raid-grid" class="raid-grid"></div>
+          <div class="raid-tip">拖动头像编队 · 右键标题/空位=整队下令，右键头像=单人（覆盖队伍令），Alt+右键=整队<br>右键菜单底部「取消指令」：单人取消后跟随队伍令，队伍取消则全员自由 · 头像「单」= 有单独指令</div>
+        </div>
+      </div>
+      <div class="panel" id="commander-panel">
+        <div class="ph">指 挥 官 战 报<span class="sub">AI · 老兵</span></div>
+        <div id="cmd-feed" class="cmd-feed"></div>
+      </div>
+      <div class="panel" id="objective-panel">
+        <div class="ph"><span id="objective-label">据 点</span><span class="sub" id="objective-hint">我方·敌方</span></div>
+        <div id="node-list"></div>
+      </div>
+      <div class="panel" id="squad-panel" role="region" aria-labelledby="squad-heading">
+        <div class="ph">
+          <span id="squad-heading">部队名单</span>
+          <div class="squad-sides" id="squad-sides" role="group" aria-label="部队阵营">
+            <button type="button" data-side="p" aria-pressed="true">我方</button>
+            <button type="button" data-side="e" aria-pressed="false">敌方</button>
+          </div>
+        </div>
+        <div id="squad"><div id="squad-roster"></div><div id="squad-support"></div></div>
+        <div class="meta">
+          <b>阵容</b> <span id="mine-comp">—</span><br>
+          <b>职业</b> <span id="mine-classes">—</span><br>
+          <b>加成</b> <span id="mine-buff">—</span><br>
+          <b>对手</b> <span id="foe-line">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="raid-menu"></div>
+
+<div id="result" class="hidden">
+  <div class="rbox">
+    <div class="rtitle" id="r-title">—</div>
+    <div id="r-stats"></div>
+    <div id="r-detail"></div>
+    <div id="r-note"></div>
+    <button id="r-btn" data-act="next">继 续</button>
+  </div>
+</div>
+
+<div id="lineup-modal" class="hidden">
+  <div class="lu-box">
+    <div class="lu-head">配 置 职 业 <span>改动会在应用后重开当前战</span></div>
+    <div class="lu-grid" id="lineup-grid"></div>
+    <div class="lu-foot">
+      <button id="lu-default">恢复默认</button>
+      <button id="lu-gen">按阵容模式生成</button>
+      <button id="lu-cancel">取消</button>
+      <button id="lu-apply">应用并重开</button>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="js/classic-equipment.js"></script>
+<script src="js/spec-equipment.js"></script>
+<script src="js/equipment-appearances.js"></script>
+<script src="js/visual-rules.js"></script>
+<script src="arathi-terrain.js"></script>
+<script src="sim.js"></script>
+<script src="icons.js"></script>
+<script src="arathi.js"></script>
+<script src="app.js"></script>
+<script>
+/* file:// 直开时模块脚本必被浏览器拦掉，先把说明卡亮出来，别让玩家对着黑屏 */
+if (location.protocol === 'file:') {
+  var fh = document.getElementById('file-hint');
+  if (fh) fh.classList.add('show');
+}
+</script>
+</body>
+</html>

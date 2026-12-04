@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>外观配置 · 战场模拟</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="js/visual-editor.css">
+  <script defer src="data.js"></script>
+  <script defer src="js/classic-equipment.js"></script>
+  <script defer src="js/spec-equipment.js"></script>
+  <script defer src="js/equipment-appearances.js"></script>
+  <script defer src="js/visual-rules.js"></script>
+  <script type="module" src="js/visual-editor.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <h1>外观配置</h1>
+      <a href="./">返回战场 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main>
+    <div class="toolbar">
+      <nav aria-label="配置类型">
+        <button type="button" class="tab" data-type="skill-effects" aria-pressed="true" disabled>技能特效</button>
+        <button type="button" class="tab" data-type="summon-models" aria-pressed="false" disabled>召唤物管理</button>
+        <button type="button" class="tab" data-type="transformation-models" aria-pressed="false" disabled>变身管理</button>
+        <button type="button" class="tab" data-type="spec-models" aria-pressed="false" disabled>专精模型</button>
+        <button type="button" class="tab" data-type="spec-equipment" aria-pressed="false" disabled>装备管理</button>
+      </nav>
+      <span id="capability" role="status">正在初始化配置页</span>
+    </div>
+    <div class="workspace">
+      <section class="settings" aria-label="配置详情">
+        <div class="fields" id="configuration-fields">
+          <label class="field" id="spec-field">职业专精<select id="spec"></select></label>
+          <div id="effect-fields">
+            <div class="skill-combo"><strong>核心连招</strong><p id="spec-combo" class="help"></p></div>
+            <label class="field">技能<select id="skill"></select></label>
+            <p id="skill-reference" class="help" hidden></p>
+            <p id="no-stage" class="help" hidden>该技能没有可配置的特效阶段。</p>
+            <fieldset id="stage-fields">
+              <legend id="effect-legend">像素特效</legend>
+              <label class="field">阶段<select id="stage"></select></label>
+              <label class="field">表现<select id="effect"></select></label>
+              <p id="legacy-range" class="help" hidden>默认表现沿用已保存的像素范围设置。<span data-edit-only>恢复默认可清除该设置。</span></p>
+              <div id="effect-options" hidden>
+                <div class="paired">
+                  <label class="field">大小<input id="fx-scale" type="number" step="0.01" inputmode="decimal"></label>
+                  <label class="field">播放速度<input id="fx-speed" type="number" step="0.01" inputmode="decimal"></label>
+                </div>
+                <div id="fx-palette-fields">
+                  <label class="field">配色<input id="palette" type="text" spellcheck="false" autocomplete="off" aria-describedby="palette-help"></label>
+                  <p class="help" id="palette-help" data-edit-only>用逗号分隔 2–12 个 #RRGGBB 色值，留空时使用默认配色。</p>
+                </div>
+                <label class="field" id="fx-color-field" hidden>颜色<input id="fx-color" type="text" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"></label>
+              </div>
+            </fieldset>
+            <div class="actions skill-model-links" id="skill-model-links" hidden>
+              <button type="button" id="manage-summon" hidden>管理召唤物</button>
+              <button type="button" id="manage-transformation" hidden>管理变身</button>
+            </div>
+          </div>
+          <fieldset id="skill-model-fields" hidden>
+            <label class="field"><span id="skill-model-label"></span><select id="skill-model"></select></label>
+            <p id="summon-action" class="help" hidden></p>
+            <div class="paired">
+              <label class="field">整体比例<input id="skill-model-scale" type="number" step="0.01" inputmode="decimal"></label>
+              <label class="field">主体颜色<input id="skill-model-color" type="text" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"></label>
+            </div>
+          </fieldset>
+          <fieldset id="model-fields" hidden>
+            <legend>模型外观</legend>
+            <label class="field">常驻形态<select id="form"></select></label>
+            <div class="paired">
+              <label class="field">整体比例<input id="model-scale" type="number" step="0.01" inputmode="decimal"></label>
+              <label class="field">主体颜色<input id="model-color" type="text" spellcheck="false" autocomplete="off" placeholder="#RRGGBB"></label>
+            </div>
+            <label class="field">握法<select id="grip"></select></label>
+            <label class="field" id="weapon-field">武器<select id="weapon"></select></label>
+            <p class="help" id="equipment-help" hidden>该形态不显示武器。<span data-edit-only>切回可穿戴形态时，可继续使用已选装备。</span></p>
+            <p class="help" id="model-weapon-note" hidden>此处显示主手槽空置时采用的武器外观。</p>
+          </fieldset>
+          <fieldset id="equipment-fields" aria-label="配装" hidden>
+            <div class="gear-presets">
+              <label class="field">试穿预设<select id="gear-preset"></select></label>
+              <div class="actions preset-actions" data-edit-only>
+                <button type="button" id="gear-new">新建</button>
+                <button type="button" id="gear-copy">复制</button>
+                <button type="button" id="gear-rename">重命名</button>
+                <button type="button" id="gear-delete">删除</button>
+              </div>
+              <p id="gear-preset-note" class="help" hidden>每名角色出场时从已保存的预设中独立抽取。</p>
+            </div>
+            <div class="gear-template" id="gear-spec-template" hidden>
+              <button type="button" id="gear-apply-spec"></button>
+            </div>
+            <div id="gear-template" class="gear-template" hidden>
+              <button type="button" id="gear-apply-template"></button>
+              <a id="gear-template-source" class="gear-source" target="_blank" rel="noreferrer">套装出处 ↗</a>
+            </div>
+            <h3 id="gear-slot-title">头盔外观</h3>
+            <p id="gear-availability" class="help" hidden></p>
+            <div id="gear-choices" class="gear-choices" role="group" aria-labelledby="gear-slot-title" data-edit-only></div>
+            <a id="gear-item-source" class="gear-source" target="_blank" rel="noreferrer" hidden></a>
+            <p id="gear-item-reference" class="help" hidden></p>
+            <button type="button" id="gear-remove" hidden>卸下装备</button>
+            <p id="gear-change" class="help" role="status" hidden></p>
+          </fieldset>
+        </div>
+        <div class="save-panel">
+          <div class="file-name" id="file-name"></div>
+          <p id="status" role="status"></p>
+          <div class="actions">
+            <button type="button" id="save" class="primary" data-edit-only disabled>保存配置</button>
+            <button type="button" id="restore" data-edit-only disabled>恢复默认</button>
+            <button type="button" id="reload" hidden>重试读取</button>
+          </div>
+        </div>
+      </section>
+      <section class="preview" aria-labelledby="preview-title">
+        <header class="preview-header">
+          <h2 id="preview-title">预览</h2>
+          <span id="preview-name"></span>
+          <div id="gear-spec" hidden></div>
+        </header>
+        <div id="pixel-view" class="canvas-panel">
+          <canvas id="pixel-canvas" aria-label="像素特效预览"></canvas>
+          <p id="pixel-empty" class="preview-note" hidden></p>
+        </div>
+        <div id="spell-scene-view" class="canvas-panel" hidden>
+          <p id="spell-scene-empty" class="preview-note" hidden></p>
+        </div>
+        <div id="model-stage" hidden>
+          <div id="model-view" class="canvas-panel">
+            <p id="model-empty" class="preview-note" hidden></p>
+          </div>
+          <div id="gear-left" class="gear-slots gear-left" role="group" aria-label="头部和躯干装备" hidden></div>
+          <div id="gear-right" class="gear-slots gear-right" role="group" aria-label="手部和下身装备" hidden></div>
+          <div id="gear-hands" class="gear-slots gear-hands" role="group" aria-label="武器装备" hidden></div>
+        </div>
+        <div id="pixel-controls" class="preview-footer">
+          <button type="button" id="replay">重播</button>
+        </div>
+        <div id="model-controls" class="preview-footer" hidden>
+          <span class="help">拖动旋转 · 滚轮缩放</span>
+          <span class="help" id="gear-cloak-note" hidden>披风在龙人形态隐藏，切回人形后显示。</span>
+          <label class="pose" id="gear-form-field" hidden>形态<select id="gear-form">
+            <option value="battle">战场形态</option><option value="fitting">人形试穿</option>
+          </select></label>
+          <label class="pose" id="pose-field">动作<select id="pose">
+            <option value="idle">站立</option><option value="walk">行走</option>
+            <option value="cast">施法</option><option value="instant">瞬发施法</option><option value="strike">攻击</option>
+            <option value="summon">召唤坐骑</option><option value="ride">骑乘</option>
+          </select></label>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="gear-rename-dialog" aria-labelledby="gear-rename-title">
+    <form id="gear-rename-form">
+      <h2 id="gear-rename-title">重命名外观</h2>
+      <label class="field">名称<input id="gear-preset-name" required autocomplete="off"></label>
+      <div class="actions">
+        <button type="submit" class="primary">确定</button>
+        <button type="button" id="gear-rename-cancel">取消</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# 换行统一：脚本按各自平台的约定，避免 Windows 上检出的 CRLF 破坏 sh 脚本
+* text=auto
+*.bat text eol=crlf
+*.sh  text eol=lf
+*.js  text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md  text eol=lf

@@ -1,0 +1,186 @@
+:root {
+  color-scheme: dark;
+  --bg: #121511;
+  --panel: #1b2019;
+  --line: #343c30;
+  --gold: #e1c484;
+  --ink: #eeeee2;
+  --muted: #a9b09d;
+  font: 15px/1.55 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.masthead { border-bottom: 1px solid var(--line); background: #191d17; }
+.masthead-inner, main { width: min(1120px, 100% - 48px); margin: auto; }
+.masthead-inner, .toolbar, .preview-header, .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.masthead-inner { padding: 18px 0; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 24px; font-weight: 650; letter-spacing: 0.06em; }
+h2 { font-size: 17px; font-weight: 600; }
+a { color: var(--gold); text-decoration: none; }
+a:hover { text-decoration: underline; }
+main { padding: 24px 0 40px; }
+.toolbar { margin-bottom: 14px; }
+.toolbar nav, .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.skill-model-links { margin-top: 12px; }
+.skill-combo, #summon-action { margin-bottom: 12px; }
+.skill-combo { border-left: 2px solid #696140; padding: 1px 10px; }
+.skill-combo strong { color: var(--gold); font-size: 13px; font-weight: 600; }
+.workspace { display: grid; grid-template-columns: minmax(290px, 355px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.settings, .preview { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.fields, .save-panel { padding: 18px; }
+.save-panel, .preview-footer { border-top: 1px solid var(--line); }
+fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+legend { padding: 0; width: 100%; border-bottom: 1px solid var(--line); margin: 6px 0 12px; color: var(--gold); font-size: 13px; }
+.field { display: grid; gap: 5px; margin-bottom: 12px; min-width: 0; font-size: 13px; }
+.paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+input, select, button { min-height: 39px; padding: 7px 10px; border: 1px solid #465141; border-radius: 5px; background: #131813; color: var(--ink); font: inherit; }
+select { width: 100%; }
+button:not(:disabled) { cursor: pointer; }
+button:hover:not(:disabled) { border-color: #b7a175; }
+button:disabled, select:disabled { opacity: 0.5; }
+button[aria-pressed="true"], button.primary { background: #e1c484; border-color: #e1c484; color: #242017; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.help, #capability, #preview-name, .file-name, #status { color: var(--muted); font-size: 13px; }
+body[data-read-only] #capability { color: var(--gold); }
+body[data-read-only] .fields select:disabled { appearance: none; opacity: 1; }
+body[data-read-only] .fields input::placeholder { color: var(--muted); opacity: 1; }
+.file-name { font: 12px/1.6 Consolas, monospace; overflow-wrap: anywhere; }
+#status { margin: 6px 0 12px; min-height: 1.55em; }
+#status.error { color: #ffb49b; }
+.preview-header, .preview-footer { padding: 12px 16px; }
+.canvas-panel { position: relative; height: clamp(290px, 49vw, 530px); background: #101610; }
+.canvas-panel canvas { display: block; width: 100%; height: 100%; }
+.preview-note { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 16px; color: var(--muted); pointer-events: none; }
+.pose { display: flex; align-items: center; gap: 8px; white-space: nowrap; margin-left: auto; }
+#gear-spec { min-width: 0; }
+#gear-spec .field { display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
+#gear-spec select { width: clamp(106px, 16vw, 166px); }
+#preview-title { white-space: nowrap; }
+#model-controls { flex-wrap: wrap; }
+#gear-form-field { margin-left: 0; }
+#model-weapon-note, #gear-change { margin-top: 10px; }
+.gear-presets .field { margin-bottom: 8px; }
+.preset-actions { gap: 6px; }
+.preset-actions button, .gear-template button { min-height: 34px; padding: 5px 9px; font-size: 13px; }
+#gear-preset-note { margin-top: 8px; }
+.gear-template {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+.gear-source { font-size: 12px; }
+#gear-item-source { display: block; width: fit-content; margin-top: 8px; }
+#gear-slot-title { margin: 16px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--gold); font-size: 13px; font-weight: 500; }
+#gear-rename-dialog {
+  width: min(340px, 100% - 32px);
+  padding: 18px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid #4c5846;
+  border-radius: 10px;
+}
+#gear-rename-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+#gear-rename-dialog .field { margin-top: 12px; }
+#gear-rename-dialog input { width: 100%; }
+.gear-stage {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr) 122px;
+  grid-template-areas: "left model right" ". weapons .";
+  gap: 10px;
+  padding: 12px;
+  background: #151b14;
+}
+.gear-stage .canvas-panel {
+  grid-area: model;
+  height: clamp(320px, 37vw, 430px);
+  overflow: hidden;
+  border: 1px solid #303a2e;
+  border-radius: 6px;
+}
+.gear-left { grid-area: left; }
+.gear-right { grid-area: right; }
+.gear-hands { grid-area: weapons; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gear-slots, .gear-choices { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.gear-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gear-slot, .gear-choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px;
+  text-align: left;
+  border-color: #3a4637;
+  background: #1c241a;
+}
+.gear-slot[aria-pressed="true"], .gear-choice[aria-pressed="true"] {
+  background: #343021;
+  border-color: #b49a63;
+  color: #f5dfab;
+}
+.gear-text { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.gear-text strong { display: block; font-size: 13px; font-weight: 600; }
+.gear-text small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.gear-slot.has-appearance small { color: #e2d1a5; }
+.gear-icon {
+  --gear-tone: #515d4b;
+  --gear-trim: #a7ad8e;
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  height: 30px;
+  border: 1px solid #475344;
+  border-radius: 5px;
+  background: #121913;
+}
+.gear-icon::before {
+  content: '';
+  width: 21px;
+  height: 21px;
+  background: linear-gradient(145deg, var(--gear-trim) 10%, var(--gear-tone) 76%);
+  clip-path: var(--gear-shape);
+}
+.gear-icon[data-shape="head"] { --gear-shape: polygon(18% 76%, 11% 47%, 22% 24%, 50% 9%, 78% 24%, 89% 47%, 82% 76%, 65% 89%, 65% 62%, 35% 62%, 35% 89%); }
+.gear-icon[data-shape="shoulder"] { --gear-shape: polygon(4% 60%, 15% 31%, 33% 18%, 48% 45%, 52% 45%, 67% 18%, 85% 31%, 96% 60%, 74% 76%, 58% 62%, 42% 62%, 26% 76%); }
+.gear-icon[data-shape="back"] { --gear-shape: polygon(29% 10%, 71% 10%, 90% 88%, 63% 81%, 49% 94%, 34% 81%, 10% 89%); }
+.gear-icon[data-shape="chest"] { --gear-shape: polygon(26% 10%, 41% 19%, 59% 19%, 74% 10%, 92% 24%, 86% 48%, 76% 45%, 72% 89%, 28% 89%, 24% 45%, 14% 48%, 8% 24%); }
+.gear-icon[data-shape="hands"] { --gear-shape: polygon(18% 45%, 36% 54%, 33% 24%, 41% 13%, 51% 19%, 57% 13%, 64% 20%, 72% 17%, 83% 32%, 79% 59%, 72% 88%, 38% 89%, 13% 58%); }
+.gear-icon[data-shape="legs"] { --gear-shape: polygon(21% 12%, 79% 12%, 88% 88%, 60% 88%, 50% 49%, 40% 88%, 12% 88%); }
+.gear-icon:is([data-shape="mainHand"], [data-shape="sword"], [data-shape="dagger"]) { --gear-shape: polygon(19% 70%, 29% 60%, 40% 65%, 69% 25%, 94% 9%, 86% 36%, 53% 76%, 59% 87%, 47% 97%, 35% 85%, 13% 98%, 4% 90%, 24% 73%); }
+.gear-icon[data-shape="dagger"]::before { width: 17px; height: 17px; }
+.gear-icon:is([data-shape="offHand"], [data-shape="shield"]) { --gear-shape: polygon(50% 6%, 89% 20%, 85% 64%, 74% 79%, 50% 96%, 26% 79%, 15% 64%, 11% 20%); }
+.gear-icon[data-shape="axe"] { --gear-shape: polygon(15% 90%, 66% 36%, 53% 20%, 76% 9%, 93% 16%, 98% 38%, 86% 62%, 70% 50%, 24% 99%); }
+.gear-icon[data-shape="mace"] { --gear-shape: polygon(13% 87%, 57% 42%, 52% 22%, 66% 7%, 89% 11%, 96% 33%, 81% 49%, 66% 47%, 22% 97%); }
+.gear-icon[data-shape="glaive"] { --gear-shape: polygon(8% 18%, 38% 25%, 70% 23%, 92% 8%, 85% 34%, 59% 59%, 61% 72%, 44% 90%, 23% 94%, 7% 80%, 27% 74%, 41% 56%, 23% 46%); }
+.gear-icon[data-shape="bow"] { --gear-shape: polygon(10% 6%, 53% 15%, 78% 32%, 90% 54%, 77% 75%, 54% 89%, 10% 96%, 30% 77%, 52% 71%, 64% 55%, 49% 37%, 30% 25%); }
+.gear-icon[data-shape="staff"] { --gear-shape: polygon(7% 89%, 60% 34%, 55% 18%, 70% 3%, 89% 6%, 98% 23%, 87% 42%, 72% 44%, 16% 98%); }
+.gear-icon[data-shape="polearm"] { --gear-shape: polygon(4% 88%, 68% 29%, 70% 16%, 96% 4%, 87% 30%, 77% 41%, 13% 97%); }
+.gear-icon[data-shape="fist"] { --gear-shape: polygon(7% 59%, 31% 51%, 55% 23%, 65% 17%, 60% 41%, 79% 20%, 88% 10%, 80% 43%, 95% 29%, 85% 62%, 68% 82%, 21% 93%); }
+.gear-icon[data-shape="crossbow"] { --gear-shape: polygon(6% 28%, 32% 41%, 43% 40%, 47% 15%, 55% 15%, 61% 40%, 71% 41%, 94% 28%, 85% 50%, 58% 53%, 58% 87%, 42% 87%, 42% 53%, 16% 50%); }
+.gear-icon[data-shape="gun"] { --gear-shape: polygon(6% 58%, 18% 52%, 40% 46%, 82% 13%, 96% 26%, 55% 61%, 39% 64%, 35% 79%, 22% 90%, 12% 82%, 19% 64%); }
+.gear-icon[data-shape="wand"] { --gear-shape: polygon(13% 86%, 67% 27%, 69% 14%, 86% 5%, 96% 14%, 90% 32%, 76% 35%, 21% 95%); }
+.gear-icon[data-shape="focus"] { --gear-shape: polygon(50% 4%, 79% 15%, 94% 43%, 86% 71%, 67% 85%, 66% 96%, 34% 96%, 33% 85%, 14% 71%, 6% 43%, 21% 15%); }
+#gear-availability { margin-bottom: 9px; }
+#gear-remove { margin-top: 10px; }
+#gear-change:not([hidden]) { color: var(--gold); }
+@media (max-width: 880px) {
+  .gear-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "model model" "left right" "weapons weapons";
+  }
+  .gear-stage .canvas-panel { height: 310px; }
+  .gear-slots { gap: 6px; }
+  .gear-slot { min-height: 45px; }
+}
+@media (max-width: 740px) {
+  .masthead-inner, main { width: calc(100% - 28px); }
+  .toolbar { flex-wrap: wrap; }
+  .workspace { grid-template-columns: 1fr; }
+  .preview { grid-row: 1; }
+  .canvas-panel { height: 245px; }
+  .gear-stage .canvas-panel { height: clamp(250px, 69vw, 310px); }
+}

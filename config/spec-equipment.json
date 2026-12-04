@@ -1,0 +1,465 @@
+{
+  "warrior": [
+    {
+      "id": "starter",
+      "name": "裂阵武装",
+      "slots": {
+        "head": "spec-warrior-head",
+        "shoulder": "spec-warrior-shoulder",
+        "chest": "spec-warrior-chest",
+        "legs": "spec-warrior-legs",
+        "hands": "spec-warrior-hands",
+        "back": "spec-warrior-back",
+        "mainHand": "spec-warrior-mainHand"
+      }
+    }
+  ],
+  "pwar": [
+    {
+      "id": "starter",
+      "name": "城垒卫装",
+      "slots": {
+        "head": "spec-pwar-head",
+        "shoulder": "spec-pwar-shoulder",
+        "chest": "spec-pwar-chest",
+        "legs": "spec-pwar-legs",
+        "hands": "spec-pwar-hands",
+        "back": "spec-pwar-back",
+        "mainHand": "spec-pwar-mainHand",
+        "offHand": "spec-pwar-offHand"
+      }
+    }
+  ],
+  "hpal": [
+    {
+      "id": "starter",
+      "name": "晨曦圣仪",
+      "slots": {
+        "head": "spec-hpal-head",
+        "shoulder": "spec-hpal-shoulder",
+        "chest": "spec-hpal-chest",
+        "legs": "spec-hpal-legs",
+        "hands": "spec-hpal-hands",
+        "back": "spec-hpal-back",
+        "mainHand": "spec-hpal-mainHand",
+        "offHand": "spec-hpal-offHand"
+      }
+    }
+  ],
+  "retpal": [
+    {
+      "id": "starter",
+      "name": "烈阳裁决",
+      "slots": {
+        "head": "spec-retpal-head",
+        "shoulder": "spec-retpal-shoulder",
+        "chest": "spec-retpal-chest",
+        "legs": "spec-retpal-legs",
+        "hands": "spec-retpal-hands",
+        "back": "spec-retpal-back",
+        "mainHand": "spec-retpal-mainHand"
+      }
+    }
+  ],
+  "markhunter": [
+    {
+      "id": "starter",
+      "name": "鹰瞳远射",
+      "slots": {
+        "head": "spec-markhunter-head",
+        "shoulder": "spec-markhunter-shoulder",
+        "chest": "spec-markhunter-chest",
+        "legs": "spec-markhunter-legs",
+        "hands": "spec-markhunter-hands",
+        "back": "spec-markhunter-back",
+        "mainHand": "spec-markhunter-mainHand"
+      }
+    }
+  ],
+  "survhunter": [
+    {
+      "id": "starter",
+      "name": "荆矛荒猎",
+      "slots": {
+        "head": "spec-survhunter-head",
+        "shoulder": "spec-survhunter-shoulder",
+        "chest": "spec-survhunter-chest",
+        "legs": "spec-survhunter-legs",
+        "hands": "spec-survhunter-hands",
+        "back": "spec-survhunter-back",
+        "mainHand": "spec-survhunter-mainHand"
+      }
+    }
+  ],
+  "bmhunter": [
+    {
+      "id": "starter",
+      "name": "兽契猎装",
+      "slots": {
+        "head": "spec-bmhunter-head",
+        "shoulder": "spec-bmhunter-shoulder",
+        "chest": "spec-bmhunter-chest",
+        "legs": "spec-bmhunter-legs",
+        "hands": "spec-bmhunter-hands",
+        "back": "spec-bmhunter-back",
+        "mainHand": "spec-bmhunter-mainHand"
+      }
+    }
+  ],
+  "assassin": [
+    {
+      "id": "starter",
+      "name": "毒牙行装",
+      "slots": {
+        "head": "spec-assassin-head",
+        "shoulder": "spec-assassin-shoulder",
+        "chest": "spec-assassin-chest",
+        "legs": "spec-assassin-legs",
+        "hands": "spec-assassin-hands",
+        "back": "spec-assassin-back",
+        "mainHand": "spec-assassin-mainHand",
+        "offHand": "spec-assassin-offHand"
+      }
+    }
+  ],
+  "subtlety": [
+    {
+      "id": "starter",
+      "name": "夜幕潜装",
+      "slots": {
+        "head": "spec-subtlety-head",
+        "shoulder": "spec-subtlety-shoulder",
+        "chest": "spec-subtlety-chest",
+        "legs": "spec-subtlety-legs",
+        "hands": "spec-subtlety-hands",
+        "back": "spec-subtlety-back",
+        "mainHand": "spec-subtlety-mainHand",
+        "offHand": "spec-subtlety-offHand"
+      }
+    }
+  ],
+  "discpriest": [
+    {
+      "id": "starter",
+      "name": "衡光祭服",
+      "slots": {
+        "head": "spec-discpriest-head",
+        "shoulder": "spec-discpriest-shoulder",
+        "chest": "spec-discpriest-chest",
+        "legs": "spec-discpriest-legs",
+        "hands": "spec-discpriest-hands",
+        "back": "spec-discpriest-back",
+        "mainHand": "spec-discpriest-mainHand"
+      }
+    }
+  ],
+  "shadowpriest": [
+    {
+      "id": "starter",
+      "name": "虚视祭服",
+      "slots": {
+        "head": "spec-shadowpriest-head",
+        "shoulder": "spec-shadowpriest-shoulder",
+        "chest": "spec-shadowpriest-chest",
+        "legs": "spec-shadowpriest-legs",
+        "hands": "spec-shadowpriest-hands",
+        "back": "spec-shadowpriest-back",
+        "mainHand": "spec-shadowpriest-mainHand",
+        "offHand": "spec-shadowpriest-offHand"
+      }
+    }
+  ],
+  "rstsham": [
+    {
+      "id": "starter",
+      "name": "回潮礼衣",
+      "slots": {
+        "head": "spec-rstsham-head",
+        "shoulder": "spec-rstsham-shoulder",
+        "chest": "spec-rstsham-chest",
+        "legs": "spec-rstsham-legs",
+        "hands": "spec-rstsham-hands",
+        "back": "spec-rstsham-back",
+        "mainHand": "spec-rstsham-mainHand",
+        "offHand": "spec-rstsham-offHand"
+      }
+    }
+  ],
+  "elsham": [
+    {
+      "id": "starter",
+      "name": "霆柱法装",
+      "slots": {
+        "head": "spec-elsham-head",
+        "shoulder": "spec-elsham-shoulder",
+        "chest": "spec-elsham-chest",
+        "legs": "spec-elsham-legs",
+        "hands": "spec-elsham-hands",
+        "back": "spec-elsham-back",
+        "mainHand": "spec-elsham-mainHand"
+      }
+    }
+  ],
+  "ensham": [
+    {
+      "id": "starter",
+      "name": "奔雷战甲",
+      "slots": {
+        "head": "spec-ensham-head",
+        "shoulder": "spec-ensham-shoulder",
+        "chest": "spec-ensham-chest",
+        "legs": "spec-ensham-legs",
+        "hands": "spec-ensham-hands",
+        "back": "spec-ensham-back",
+        "mainHand": "spec-ensham-mainHand",
+        "offHand": "spec-ensham-offHand"
+      }
+    }
+  ],
+  "firemage": [
+    {
+      "id": "starter",
+      "name": "焰翎法衣",
+      "slots": {
+        "head": "spec-firemage-head",
+        "shoulder": "spec-firemage-shoulder",
+        "chest": "spec-firemage-chest",
+        "legs": "spec-firemage-legs",
+        "hands": "spec-firemage-hands",
+        "back": "spec-firemage-back",
+        "mainHand": "spec-firemage-mainHand"
+      }
+    }
+  ],
+  "frostmage": [
+    {
+      "id": "starter",
+      "name": "霜棱法衣",
+      "slots": {
+        "head": "spec-frostmage-head",
+        "shoulder": "spec-frostmage-shoulder",
+        "chest": "spec-frostmage-chest",
+        "legs": "spec-frostmage-legs",
+        "hands": "spec-frostmage-hands",
+        "back": "spec-frostmage-back",
+        "mainHand": "spec-frostmage-mainHand"
+      }
+    }
+  ],
+  "affwarlock": [
+    {
+      "id": "starter",
+      "name": "枯契咒衣",
+      "slots": {
+        "head": "spec-affwarlock-head",
+        "shoulder": "spec-affwarlock-shoulder",
+        "chest": "spec-affwarlock-chest",
+        "legs": "spec-affwarlock-legs",
+        "hands": "spec-affwarlock-hands",
+        "back": "spec-affwarlock-back",
+        "mainHand": "spec-affwarlock-mainHand",
+        "offHand": "spec-affwarlock-offHand"
+      }
+    }
+  ],
+  "deswarlock": [
+    {
+      "id": "starter",
+      "name": "熔狱咒甲",
+      "slots": {
+        "head": "spec-deswarlock-head",
+        "shoulder": "spec-deswarlock-shoulder",
+        "chest": "spec-deswarlock-chest",
+        "legs": "spec-deswarlock-legs",
+        "hands": "spec-deswarlock-hands",
+        "back": "spec-deswarlock-back",
+        "mainHand": "spec-deswarlock-mainHand"
+      }
+    }
+  ],
+  "wwmonk": [
+    {
+      "id": "starter",
+      "name": "风虎武装",
+      "slots": {
+        "head": "spec-wwmonk-head",
+        "shoulder": "spec-wwmonk-shoulder",
+        "chest": "spec-wwmonk-chest",
+        "legs": "spec-wwmonk-legs",
+        "hands": "spec-wwmonk-hands",
+        "back": "spec-wwmonk-back",
+        "mainHand": "spec-wwmonk-mainHand",
+        "offHand": "spec-wwmonk-offHand"
+      }
+    }
+  ],
+  "mwmonk": [
+    {
+      "id": "starter",
+      "name": "青雾禅衣",
+      "slots": {
+        "head": "spec-mwmonk-head",
+        "shoulder": "spec-mwmonk-shoulder",
+        "chest": "spec-mwmonk-chest",
+        "legs": "spec-mwmonk-legs",
+        "hands": "spec-mwmonk-hands",
+        "back": "spec-mwmonk-back",
+        "mainHand": "spec-mwmonk-mainHand"
+      }
+    }
+  ],
+  "gdruid": [
+    {
+      "id": "starter",
+      "name": "橡卫铠装",
+      "slots": {
+        "head": "spec-gdruid-head",
+        "shoulder": "spec-gdruid-shoulder",
+        "chest": "spec-gdruid-chest",
+        "legs": "spec-gdruid-legs",
+        "hands": "spec-gdruid-hands",
+        "back": "spec-gdruid-back",
+        "mainHand": "spec-gdruid-mainHand"
+      }
+    }
+  ],
+  "fdruid": [
+    {
+      "id": "starter",
+      "name": "月爪猎装",
+      "slots": {
+        "head": "spec-fdruid-head",
+        "shoulder": "spec-fdruid-shoulder",
+        "chest": "spec-fdruid-chest",
+        "legs": "spec-fdruid-legs",
+        "hands": "spec-fdruid-hands",
+        "back": "spec-fdruid-back",
+        "mainHand": "spec-fdruid-mainHand",
+        "offHand": "spec-fdruid-offHand"
+      }
+    }
+  ],
+  "rdruid": [
+    {
+      "id": "starter",
+      "name": "春芽礼装",
+      "slots": {
+        "head": "spec-rdruid-head",
+        "shoulder": "spec-rdruid-shoulder",
+        "chest": "spec-rdruid-chest",
+        "legs": "spec-rdruid-legs",
+        "hands": "spec-rdruid-hands",
+        "back": "spec-rdruid-back",
+        "mainHand": "spec-rdruid-mainHand"
+      }
+    }
+  ],
+  "bdruid": [
+    {
+      "id": "starter",
+      "name": "日月星仪",
+      "slots": {
+        "head": "spec-bdruid-head",
+        "shoulder": "spec-bdruid-shoulder",
+        "chest": "spec-bdruid-chest",
+        "legs": "spec-bdruid-legs",
+        "hands": "spec-bdruid-hands",
+        "back": "spec-bdruid-back",
+        "mainHand": "spec-bdruid-mainHand"
+      }
+    }
+  ],
+  "fdk": [
+    {
+      "id": "starter",
+      "name": "凛刃骑装",
+      "slots": {
+        "head": "spec-fdk-head",
+        "shoulder": "spec-fdk-shoulder",
+        "chest": "spec-fdk-chest",
+        "legs": "spec-fdk-legs",
+        "hands": "spec-fdk-hands",
+        "back": "spec-fdk-back",
+        "mainHand": "spec-fdk-mainHand",
+        "offHand": "spec-fdk-offHand"
+      }
+    }
+  ],
+  "bdk": [
+    {
+      "id": "starter",
+      "name": "血棘重铠",
+      "slots": {
+        "head": "spec-bdk-head",
+        "shoulder": "spec-bdk-shoulder",
+        "chest": "spec-bdk-chest",
+        "legs": "spec-bdk-legs",
+        "hands": "spec-bdk-hands",
+        "back": "spec-bdk-back",
+        "mainHand": "spec-bdk-mainHand"
+      }
+    }
+  ],
+  "havoc": [
+    {
+      "id": "starter",
+      "name": "蚀翼猎装",
+      "slots": {
+        "head": "spec-havoc-head",
+        "shoulder": "spec-havoc-shoulder",
+        "chest": "spec-havoc-chest",
+        "legs": "spec-havoc-legs",
+        "hands": "spec-havoc-hands",
+        "back": "spec-havoc-back",
+        "mainHand": "spec-havoc-mainHand",
+        "offHand": "spec-havoc-offHand"
+      }
+    }
+  ],
+  "vengeance": [
+    {
+      "id": "starter",
+      "name": "镇狱战甲",
+      "slots": {
+        "head": "spec-vengeance-head",
+        "shoulder": "spec-vengeance-shoulder",
+        "chest": "spec-vengeance-chest",
+        "legs": "spec-vengeance-legs",
+        "hands": "spec-vengeance-hands",
+        "back": "spec-vengeance-back",
+        "mainHand": "spec-vengeance-mainHand",
+        "offHand": "spec-vengeance-offHand"
+      }
+    }
+  ],
+  "devastation": [
+    {
+      "id": "starter",
+      "name": "裂空龙铠",
+      "slots": {
+        "head": "spec-devastation-head",
+        "shoulder": "spec-devastation-shoulder",
+        "chest": "spec-devastation-chest",
+        "legs": "spec-devastation-legs",
+        "hands": "spec-devastation-hands",
+        "back": "spec-devastation-back",
+        "mainHand": "spec-devastation-mainHand"
+      }
+    }
+  ],
+  "preservation": [
+    {
+      "id": "starter",
+      "name": "回时龙铠",
+      "slots": {
+        "head": "spec-preservation-head",
+        "shoulder": "spec-preservation-shoulder",
+        "chest": "spec-preservation-chest",
+        "legs": "spec-preservation-legs",
+        "hands": "spec-preservation-hands",
+        "back": "spec-preservation-back",
+        "mainHand": "spec-preservation-mainHand"
+      }
+    }
+  ]
+}
