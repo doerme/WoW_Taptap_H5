@@ -34,6 +34,9 @@ const VISUAL_RULES = (() => {
   const skillModels = {
     'summon-models': {
       pet: { name: '战斗宠物', color: '#d2a679', scale: 1 },
+      ghoul: { name: '食尸鬼', color: '#A3E0DE', scale: 1 },
+      skelWarrior: { name: '骷髅战士', color: '#E8E4D8', scale: 0.7 },
+      skelMage: { name: '骷髅法师', color: '#8E6CC8', scale: 0.62 },
       link: { name: '灵魂链接图腾', color: '#6ddfc3', scale: 1 },
       spring: { name: '治疗之泉图腾', color: '#6ebef9', scale: 1 },
       fireele: { name: '火元素', color: '#ff742f', scale: 1 },
@@ -70,9 +73,16 @@ const VISUAL_RULES = (() => {
     const models = new Map();
     for (const { skill } of spec.values()) {
       const id = skillModelKey(type, skill);
-      if (!Object.hasOwn(skillModels[type], id)) continue;
-      if (!models.has(id)) models.set(id, []);
-      models.get(id).push(skill.name);
+      if (Object.hasOwn(skillModels[type], id)) {
+        if (!models.has(id)) models.set(id, []);
+        models.get(id).push(skill.name);
+      }
+      /* 一个技能可拆多个召唤物外观（如亡骸军团 → 战士/法师/骸骨箭分型） */
+      for (const extra of type === 'summon-models' ? skill.summonModels || [] : []) {
+        if (!Object.hasOwn(skillModels[type], extra)) continue;
+        if (!models.has(extra)) models.set(extra, []);
+        if (!models.get(extra).includes(skill.name)) models.get(extra).push(skill.name);
+      }
     }
     return models;
   }
@@ -82,7 +92,7 @@ const VISUAL_RULES = (() => {
     if (skill.cast > 0) stages.push('castStart');
     const attack = slot === 'attacks' || slot === 'burst';
     const tacticalHit = ['tactical', 'interrupt'].includes(slot) && skill.kind !== 'typhoon' &&
-      (skill.dmg || ['kick', 'cyclone', 'intimidate', 'silence'].includes(skill.kind));
+      (skill.dmg || ['kick', 'cyclone', 'intimidate', 'silence', 'sleep', 'fear'].includes(skill.kind));
     const mobilityDamage = slot === 'mobility' && ['pull', 'leapstrike'].includes(skill.kind);
     if (skill.totem || (attack && !skill.aura && (skill.burstT && !skill.channel || skill.selfHeal || skill.cloneT)) ||
         (skill.channel && skill.triggerBurst) || ['mitigate', 'taunt', 'fur'].includes(slot) ||
@@ -90,7 +100,7 @@ const VISUAL_RULES = (() => {
         (slot === 'support' && !['riptide', 'stormburst'].includes(skill.kind)) ||
         (slot === 'mobility' && !mobilityDamage && skill.kind !== 'rootaoe')) stages.push('activate');
     if ((attack && !skill.soulburn) || tacticalHit || mobilityDamage) {
-      stages.push(skill.aoe && !skill.chain ? 'aoe' : 'hit');
+      stages.push(skill.aoe && !skill.chain || skill.coneLen || skill.kind === 'penance' ? 'aoe' : 'hit');
     }
     if (skill.aura || skill.ignite || skill.seed || skill.soulburn || skill.totem?.link ||
         ['moonarmor', 'karma', 'typhoon', 'stormburst', 'rootaoe', 'leapstrike'].includes(skill.kind)) {
@@ -104,11 +114,19 @@ const VISUAL_RULES = (() => {
   }
 
   function catalog(classOrder, classes) {
-    return new Map(classOrder.map(cls => [cls, new Map(Object.entries(classes[cls].skills).flatMap(([slot, value]) =>
-      (Array.isArray(value) ? value : [value])
-        .filter(skill => skill?.visualId)
-        .map(skill => [skill.visualId, { skill, stages: stagesFor(slot, skill) }])
-    ))]));
+    return new Map(classOrder.map(cls => {
+      const entries = Object.entries(classes[cls].skills).flatMap(([slot, value]) =>
+        (Array.isArray(value) ? value : [value])
+          .filter(skill => skill?.visualId)
+          .map(skill => [skill.visualId, { skill, stages: stagesFor(slot, skill) }])
+      );
+      /* 常驻宠物不在技能表里（猎人战斗宠物/邪DK食尸鬼）：有 summonModel 时注册成可配置外观 */
+      const pet = classes[cls].pet;
+      if (pet?.summonModel && Object.hasOwn(skillModels['summon-models'], pet.summonModel)) {
+        entries.push([pet.summonModel, { skill: { name: pet.name, summonModel: pet.summonModel }, stages: [], petModel: true }]);
+      }
+      return [cls, new Map(entries)];
+    }));
   }
 
   function validate(type, data, skills, families) {

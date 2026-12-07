@@ -1,6 +1,6 @@
 /* 峡谷夺旗规则。旗帜、AI、路线和楼层状态属于当前对局。 */
 import { headquarters, groundAt, elevationAt, sight, canMountAt, canWalk, onSameFloor,
-  routes, midfield, findLink, routeBetween, segmentDistance, canyonBuffs,
+  routes, midfield, findLink, routeBetween, segmentDistance, canyonBuffs, canyonScale,
   canyonBounds as FIELD } from './js/canyon-map.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -12,6 +12,8 @@ const controlLinks = ramps.filter(ramp => !ramp.outer);
 const controlJumps = Object.values(headquarters).flatMap(camp => camp.jumps);
 const buffTimers = { spd: 'spdT', heal: 'healT', dmg: 'dmgT' };
 const buffDuration = 15, buffRespawn = 24;
+const interceptOffset = 102 * canyonScale;
+const baseDefenseRadius = 240 * canyonScale, guardRadius = 160 * canyonScale;
 
 function escortPoint(carrier, xOffset, yOffset) {
   if (carrier.transit) return carrier.transit.to;
@@ -150,6 +152,9 @@ const Canyon = {
       unit.foodT = 0;
       unit.canyonReturnLane = this.safeLane(sim, unit);
       unit.canyonJourney = null;
+      /* 形态流转②：守护德拾旗瞬间豹疾奔脱困（+50% 移速 dashDur 秒，
+         每次拾旗刷新一次）——把旗运出敌营的原版流程。 */
+      if (unit.formFlow) unit.flagDashT = sim.t + (unit.flagDashDur || 4);
       flag.status = 'carried';
       flag.pickedAt = sim.t;
       flag.carrier = unit;
@@ -209,6 +214,7 @@ const Canyon = {
 
   safeLane(sim, carrier) {
     let best = 0, bestCost = Infinity;
+    const threatRadius = 135 * canyonScale;
     for (let lane = 0; lane < this.lanes.length; lane++) {
       const points = [carrier, ...this.remainingPath(carrier, true, lane)];
       let cost = 0;
@@ -222,13 +228,13 @@ const Canyon = {
       }
       for (const enemy of sim.units) {
         if (enemy.dead || enemy.stealth || enemy.side === carrier.side) continue;
-        let nearest = 135;
+        let nearest = threatRadius;
         for (let i = 1; i < points.length; i++) {
           const a = points[i - 1], b = points[i];
           if (!onSameFloor(enemy, a) || !onSameFloor(enemy, b)) continue;
           nearest = Math.min(nearest, segmentDistance(enemy, a, b));
         }
-        cost += 235 * (1 - nearest / 135);
+        cost += 235 * canyonScale * (1 - nearest / threatRadius);
       }
       if (cost >= bestCost) continue;
       best = lane;
@@ -245,13 +251,23 @@ const Canyon = {
       const attackRank = unit => unit.speed + 5 * sim.specRoleFit(unit, 'attack');
       const guardRank = unit => unit.maxHp + 6 * (sim.specRoleFit(unit, 'guard') - 0.5 * sim.specRoleFit(unit, 'intercept'));
       const attackersFirst = team.slice().sort((a, b) => attackRank(b) - attackRank(a) || a.id - b.id);
-      const stealthers = attackersFirst.filter(unit => sim.stealthOf(unit));
+      /* 扛旗软梯队（MAP_SPEC_RULES.canyon.flagPriority）：
+         主力（复仇/熊德）必进攻击组当旗手核心 → 潜行偷旗位（贼×2）
+         → 浩劫DH → 法师 → 其余按 attackRank。软梯队=凑满主力+贼+DH+
+         法师一队攻旗（配 1 护送治疗）；法师冰环/闪现有保命，可临时持旗。 */
+      const prio = (typeof MAP_SPEC_RULES !== 'undefined'
+        ? (MAP_SPEC_RULES.canyon || {}) : {}).flagPriority || {};
+      const attackers = attackersFirst.filter(u => (prio.main || []).indexOf(u.cls) >= 0).slice(0, 2);
       const healers = attackersFirst.filter(unit => sim.isHealer(unit));
-      const others = attackersFirst.filter(unit => !stealthers.includes(unit) && !healers.includes(unit));
-      const attackers = stealthers.slice(0, 2);
-      for (const unit of others) {
-        if (attackers.length === 4) break;
-        attackers.push(unit);
+      const stealthers = attackersFirst.filter(unit => sim.stealthOf(unit) && !attackers.includes(unit));
+      attackers.push(...stealthers.slice(0, 2));
+      const others = attackersFirst.filter(unit => !attackers.includes(unit) && !healers.includes(unit));
+      for (const tier of [prio.second, prio.third]) {
+        for (const unit of attackersFirst) {
+          if (attackers.length >= 4) break;
+          if (tier && tier.indexOf(unit.cls) >= 0 && !attackers.includes(unit)
+              && !healers.includes(unit)) attackers.push(unit);
+        }
       }
       const support = healers.find(u => !attackers.includes(u));
       if (support) attackers.push(support);
@@ -295,14 +311,19 @@ const Canyon = {
     for (const u of sim.units) {
       if (u.dead || u.side === side || u.stealth) continue;
       for (const p of path) {
-        if (dist(u.x, u.y, p.x, p.y) < 140) { threat += 1; break; }
+        if (dist(u.x, u.y, p.x, p.y) < 140 * canyonScale) { threat += 1; break; }
       }
     }
     return threat;
   },
 
   pickLane(sim, unit) {
-    const cur = unit.canyonLaneChoice != null ? unit.canyonLaneChoice : unit.canyonLane;
+    /* lane 越界兜底：canyonLane 由 allocate 按守备 10 人编制分配（可到 9），
+       通路只有 3 条 —— 15v15 下玩家突击命令会带着 lane≥3 走到这里，
+       routes[lane] 直接 undefined 崩局。clamp 到 0~2（与 order() 的
+       midfield 兜底同一类问题）。 */
+    const raw = unit.canyonLaneChoice != null ? unit.canyonLaneChoice : unit.canyonLane;
+    const cur = raw != null ? Math.min(raw, 2) : null;
     if (unit.canyonLaneT != null && sim.t - unit.canyonLaneT < 4) return cur || 0;
     unit.canyonLaneT = sim.t;
     const threat = cur != null ? this.laneThreat(sim, unit.side, cur) : Infinity;
@@ -327,7 +348,7 @@ const Canyon = {
     const verb = unit.order.verb, node = unit.order.node;
     if (verb === 'retreat' || node === 'base') return { kind: 'guard', point: base };
     if (verb === 'regroup' || node === 'mid') {
-      return { kind: 'intercept', point: { x: mid.x, y: mid.y - 102 * direction } };
+      return { kind: 'intercept', point: { x: mid.x, y: mid.y - interceptOffset * direction } };
     }
     if (node === 'hf') {
       if (hf.status === 'dropped') return { kind: 'recover', point: hf, rush: true };
@@ -362,7 +383,7 @@ const Canyon = {
     /* lane 越界兜底：守备组 lane 按 10 人编制设计，人数一旦超编 lane 可能超出
        midfield 范围，裸取 midfield[slot] 会直接崩。 */
     const mid = () => midfield[slot] || midfield[0];
-    const intercept = { x: mid().x, y: mid().y - 102 * direction };
+    const intercept = { x: mid().x, y: mid().y - interceptOffset * direction };
     /* 优势判断：可用人数差 ≥2 才算明确的优/劣。
        劣势收缩防守（突击组压回中场，不强行进攻）；优势全军压上冲旗。 */
     const alive = s => sim.units.filter(u => !u.dead && u.side === s).length;
@@ -373,7 +394,7 @@ const Canyon = {
       const base = this.bases[side];
       const wait = home.status !== 'home';
       const point = this.routePoint(unit, true, unit.canyonReturnLane);
-      const inside = point === base && onSameFloor(unit, base) && distance(unit, base) < 77;
+      const inside = point === base && onSameFloor(unit, base) && distance(unit, base) < 77 * canyonScale;
       const destination = wait && inside ? headquarters[side].holding : point;
       return { kind: wait && inside ? 'wait' : 'return', point: destination, rush: !wait || !inside };
     }
@@ -384,10 +405,10 @@ const Canyon = {
         // 持旗者已安全回营仍无法交旗时，拆出先遣队取回己旗。
         const relief = unit.canyonPriority < 3 && home.status !== 'home'
           && sim.t >= enemyFlag.pickedAt + 20
-          && distance(carrier, this.bases[side]) < 157;
+          && distance(carrier, this.bases[side]) < 157 * canyonScale;
         if (relief && home.status === 'dropped') return { kind: 'recover', point: home, rush: true };
         if (relief && home.carrier) {
-          const acrossField = (home.carrier.y - unit.y) * direction > 400;
+          const acrossField = (home.carrier.y - unit.y) * direction > 400 * canyonScale;
           const point = acrossField ? this.routePoint(unit, false, slot) : home.carrier;
           return { kind: 'pursue', point, rush: dist(unit.x, unit.y, home.carrier.x, home.carrier.y) > 190 };
         }
@@ -417,14 +438,14 @@ const Canyon = {
       if (home.status === 'dropped') return { kind: 'recover', point: home, rush: true };
       return { kind: 'intercept', point: intercept };
     }
-    if (home.status === 'dropped' && dist(unit.x, unit.y, home.x, home.y) < 260) {
+    if (home.status === 'dropped' && dist(unit.x, unit.y, home.x, home.y) < 260 * canyonScale) {
       return { kind: 'recover', point: home, rush: true };
     }
     /* 2 号哨位平时站楼上观察哨，但敌方压到旗座附近（或己旗被扛走）时
        必须下楼参战 —— 否则楼下开战他永远在楼上发呆（守旗 pickEnemy
-       只认岗位点 160 码内的同层敌人）。 */
+       只认岗位附近的同层敌人）。 */
     const enemyNearBase = sim.units.some(u => !u.dead && u.side !== side
-      && dist(u.x, u.y, home.x, home.y) < 240) || home.carrier;
+      && dist(u.x, u.y, home.x, home.y) < baseDefenseRadius) || home.carrier;
     const point = enemyNearBase ? home
       : slot ? headquarters[side].lookouts[0] : headquarters[side].guard;
     return { kind: 'guard', point };
@@ -436,7 +457,7 @@ const Canyon = {
     const home = sim.flags[unit.side];
     if (order.kind === 'guard') {
       const pressed = sim.units.some(u => !u.dead && u.side !== unit.side
-        && dist(u.x, u.y, home.x, home.y) < 240) || home.carrier;
+        && dist(u.x, u.y, home.x, home.y) < baseDefenseRadius) || home.carrier;
       if (pressed) return null;
     }
     const healer = sim.isHealer(unit);
@@ -477,18 +498,27 @@ const Canyon = {
        其余精力全部留给赶路和脱身。 */
     const carrying = enemyFlagOf(sim, unit);
     let best = null, bestScore = Infinity;
+    /* 击杀顺序表（治疗>远程>近战>坦克）+ 集火：档位惩罚 180/档，
+       集火 140 只在同档内压距离，永远不跨档；20% 血以下补刀压过档位。 */
+    const focus = sim.focusTargetOf(unit.side);
     for (const target of sim.units) {
       if (target.dead || target.side === unit.side || sim.t < (target.feignT || 0)) continue;
       const distance = dist(unit.x, unit.y, target.x, target.y);
       const priority = target === carrier;
-      const reach = carrying ? 110 : marching ? marchReach : priority ? 200 : unit.range + 48;
+      /* 冰法『control』骚扰纪律：坐下吃喝的敌人是合法追击目标——
+         贴进 FOOD_SAFE_R(130) 他就得起身，别让他白吃 40% 血。
+         其他职业维持原有接战半径。 */
+      /* SPEC_AI 是 data.js 的 var（浏览器全局）。canyon 是 ESM 模块，
+         Node 下读不到 —— 不加 typeof 守卫，吃兵骚扰分支会在 Node 测试里
+         直接 ReferenceError。 */
+      const eating = sim.t < (target.foodT || 0);
+      const reach = carrying ? 110 : marching ? marchReach : priority ? 200
+        : eating && ((typeof SPEC_AI === 'object' && SPEC_AI) || {})[unit.cls]?.combat === 'control' ? 320 : unit.range + 48;
       if (distance > reach || (order.kind === 'guard'
-          && (!onSameFloor(order.point, target) || dist(order.point.x, order.point.y, target.x, target.y) > 160))) continue;
+          && (!onSameFloor(order.point, target) || dist(order.point.x, order.point.y, target.x, target.y) > guardRadius))) continue;
       if (sim.isHidden(target, unit) || !sim.canHit(unit, target)) continue;
       if (priority) return target;
-      const score = distance
-        - (sim.isHealer(target) ? 45 : 0)
-        - (target.hp / target.maxHp < 0.4 ? 25 : 0) - sim.specTargetBonus(unit, target);
+      const score = sim.targetScore(unit, target, distance, focus);
       if (score >= bestScore) continue;
       best = target;
       bestScore = score;
@@ -566,7 +596,7 @@ export function createCanyonRules(profile) {
       const goal = unit.canyonGoal;
       if (this.orderActive(unit) && goal && distance(unit, goal) > 90) return false;
       if (unit.canyonOrder === 'pursue' || unit.canyonOrder === 'recover' || unit.canyonOrder === 'return') return false;
-      return unit.canyonOrder !== 'guard' || !goal || (onSameFloor(goal, target) && distance(goal, target) <= 160);
+      return unit.canyonOrder !== 'guard' || !goal || (onSameFloor(goal, target) && distance(goal, target) <= guardRadius);
     },
     canMountAt,
     allocate() { Canyon.allocate(this); },
@@ -685,15 +715,37 @@ export function createCanyonRules(profile) {
 
     moveAway(unit, dx, dy, dt, kite) {
       const length = Math.hypot(dx, dy) || 1;
-      for (const turn of [0, 0.85, -0.85, 1.55, -1.55]) {
-        const x = unit.x + (-dx * Math.cos(turn) + dy * Math.sin(turn)) * 40 / length;
-        const y = unit.y + (-dy * Math.cos(turn) - dx * Math.sin(turn)) * 40 / length;
-        const target = { x: clamp(x, 26, FIELD.w - 26), y: clamp(y, 26, FIELD.h - 26), floor: unit.floor };
-        if (!canWalk(unit, target)) continue;
-        this.advance(unit, target, dt, 0.80 + 0.18 * kite);
-        unit.face = dx >= 0 ? 1 : -1;
-        break;
+      const ux = -dx / length, uy = -dy / length;   // 「远离敌人」的单位向量
+      /* 全向逃逸扫描（与阿拉希 moveAway 同思路）：直退 → 斜后 → 横移 →
+         斜前绕行，按「沿该方向能连续走通的距离」打分选最优，再不行才站住。
+         只认 5 个固定角度会在墙角/断崖边全挡住，把风筝单位钉死在原地。 */
+      const ANG = [0, 0.42, -0.42, 0.84, -0.84, 1.26, -1.26, 1.72, -1.72, 2.2, -2.2, 2.6, -2.6];
+      let best = null, bs = -1e9;
+      for (const turn of ANG) {
+        const ca = Math.cos(turn), sa = Math.sin(turn);
+        const vx = ux * ca - uy * sa, vy = ux * sa + uy * ca;
+        let run = 0, px0 = unit.x, py0 = unit.y;
+        for (let s = 10; s <= 60; s += 10) {
+          const target = { x: clamp(px0 + vx * 10, 26, FIELD.w - 26),
+            y: clamp(py0 + vy * 10, 26, FIELD.h - 26), floor: unit.floor };
+          if (!canWalk(unit, target) || (target.x === px0 && target.y === py0)) break;
+          run += 10; px0 = target.x; py0 = target.y;
+        }
+        /* 打分：能跑的距离优先，同距离偏向更背对敌人的方向 */
+        const score = run - Math.abs(turn) * 4;
+        if (run > 0 && score > bs) { bs = score; best = { vx, vy, run }; }
       }
+      if (!best) return;
+      const step = 40;
+      const target = { x: clamp(unit.x + best.vx * step, 26, FIELD.w - 26),
+        y: clamp(unit.y + best.vy * step, 26, FIELD.h - 26), floor: unit.floor };
+      if (!canWalk(unit, target)) return;
+      /* control 风格（冰法）：后撤 1.25 倍速 —— sim 侧给单位打 controlKiter
+         标记。基础移速 42px/s 下 1.15 只有 ~6px/s 相对速度，撑不过
+         panic 的 stalled 判定；1.25 + control 专属 stall 宽容（4px/1.1s）
+         让上坡也不误判。1.30 实测战士近身占有率掉到 14%，偏强。 */
+      this.advance(unit, target, dt, unit.controlKiter ? 1.25 : 0.80 + 0.18 * kite);
+      unit.face = dx >= 0 ? 1 : -1;
     },
 
     goTo(unit, goal, dt, multiplier = 1) {
@@ -732,13 +784,18 @@ export function createCanyonRules(profile) {
     advance(unit, goal, dt, multiplier) {
       const dx = goal.x - unit.x, dy = goal.y - unit.y;
       const length = Math.hypot(dx, dy);
-      if (length < 0.01 || dt <= 0) return;
-      const current = elevationAt(unit.x, unit.y, unit);
-      const ahead = Math.min(8, length) / length;
-      const rise = elevationAt(unit.x + dx * ahead, unit.y + dy * ahead, unit) - current;
-      const speed = this.movementSpeed(unit, unit.speed || 260) * multiplier
-        * clamp(1 - rise / Math.min(8, length) * 0.55, 0.48, 1.12);
-      const fraction = Math.min(1, speed * dt / length);
+      if (dt <= 0 || (length < 0.01 && !unit.transit)) return;
+      let speed = this.movementSpeed(unit, unit.speed || 260) * multiplier;
+      // A transit still needs to commit its destination floor inside the position tolerance.
+      let fraction = 1;
+      if (length >= 0.01) {
+        const sample = Math.min(8, length);
+        const ahead = sample / length;
+        const current = elevationAt(unit.x, unit.y, unit);
+        const rise = elevationAt(unit.x + dx * ahead, unit.y + dy * ahead, unit) - current;
+        speed *= clamp(1 - rise / sample * 0.55, 0.48, 1.12);
+        fraction = Math.min(1, speed * dt / length);
+      }
       const next = { x: unit.x + dx * fraction, y: unit.y + dy * fraction, floor: unit.floor };
       if (!unit.transit && !canWalk(unit, next)) {
         const x = unit.x, y = unit.y;
@@ -836,6 +893,7 @@ export function createCanyonRules(profile) {
       const foe = Canyon.other(side);
       const mine = this.units.filter(u => !u.dead && u.side === side);
       if (!mine.length) return;
+      this.commanderFocus(side);   // 集火指令：冲锋/拉拽目标按击杀顺序表选点
       const ef = this.flags[foe], hf = this.flags[side];
       const ours = mine.length;
       const theirs = this.units.filter(u => !u.dead && u.side === foe).length;

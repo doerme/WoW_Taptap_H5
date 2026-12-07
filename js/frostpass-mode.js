@@ -1,19 +1,22 @@
 import { createFrostpassRules, Frostpass } from '../frostpass.js';
 import {
-  approachDistances, captainPosts, crossings, elevationAt, forts, landmarks, mineInteriors,
-  objectives, passes, referenceElevation, westSummit,
+  approachDistances, captainPosts, elevationAt, forts, frostCave, landmarks, mineInteriors,
+  northBridge, objectives, passes, referenceElevation, ridgeRedoubt, snowlineBridge, southBuildingViews, westSummit,
 } from './frostpass-map.js';
 import { mountFrostpassScene } from './frostpass-scene.js';
 import { revivalService, secondsUntil as secondsLeft } from './battlefield-services.js';
+import { BATTLEFIELD_SAVE_KEYS } from './battlefield-saves.js';
 
-const { teamNames, sides } = Frostpass;
-const ratedCounts = [10, 8, 6, 10, 6];
+const { size, teamNames, sides } = Frostpass;
+const ratedCounts = [6, 5, 4, 6, 4];
+const ratedRoles = ['治疗', '前排', '潜行', '远程', '机动'];
+const ratedHint = ratedCounts.map((count, index) => count + ' ' + ratedRoles[index]).join(' · ');
 const defaultLineup = [
-  'discpriest', 'hpal', 'rstsham', 'rdruid', 'mwmonk', 'preservation', 'hpal', 'rdruid', 'rstsham', 'discpriest',
-  'warrior', 'pwar', 'retpal', 'gdruid', 'fdk', 'bdk', 'vengeance', 'ensham',
-  'assassin', 'subtlety', 'fdruid', 'havoc', 'subtlety', 'fdruid',
-  'markhunter', 'bmhunter', 'firemage', 'frostmage', 'affwarlock', 'deswarlock', 'bdruid', 'shadowpriest', 'devastation', 'elsham',
-  'havoc', 'warrior', 'assassin', 'survhunter', 'wwmonk', 'survhunter',
+  'discpriest', 'hpal', 'rstsham', 'rdruid', 'mwmonk', 'preservation',
+  'warrior', 'pwar', 'retpal', 'gdruid', 'fdk',
+  'assassin', 'subtlety', 'fdruid', 'havoc',
+  'markhunter', 'bmhunter', 'firemage', 'frostmage', 'affwarlock', 'deswarlock',
+  'havoc', 'warrior', 'assassin', 'survhunter',
 ];
 
 const pct = value => Math.round(Math.max(0, Math.min(1, value)) * 100);
@@ -81,13 +84,33 @@ function row(id, name, point) {
     '<span class="frost-objective-state" id="frost-state-' + id + '"></span></button>';
 }
 
-const routes = [...crossings, ...passes].sort((a, b) => a.y - b.y);
+const routes = [northBridge, ...passes, snowlineBridge].sort((a, b) => a.y - b.y);
+const ironMine = objectives.find(site => site.id === 'iron-mine');
+const shaleHamlet = landmarks.find(site => site.id === 'shale-hamlet');
+const [snowfield] = landmarks;
+const keySites = [
+  { ...snowfield, cameraArea: snowfield.id },
+  { ...forts.p.commander, id: 'commander-p', name: forts.p.name + '高地', cameraArea: 'north-stronghold' },
+  { ...forts.e.commander, id: 'commander-e', name: forts.e.name + '外观', cameraBuilding: forts.e.id },
+  { ...shaleHamlet, name: '南堡与东南冰沟', cameraArea: shaleHamlet.id },
+  frostCave.entrance,
+  ridgeRedoubt,
+  ...landmarks.filter(site => ['blue-lake', 'cirque-hamlet', 'lower-basin'].includes(site.id))
+    .map(site => ({ ...site, cameraArea: site.id })),
+  ...southBuildingViews,
+  ...landmarks.filter(site => site.id === 'plain-terrace' || site.id === 'plain-south-slope'),
+  { ...ironMine, name: '铁脊矿洞', cameraBuilding: ironMine.id },
+];
+const keySiteIds = new Set(keySites.map(site => site.id));
 
 function routeRow(route) {
-  const range = route.id === westSummit.id ? ' data-camera-range="2.6"' : '';
+  const range = route.focusRange ? ' data-camera-range="' + route.focusRange + '"' : '';
+  const building = route.cameraBuilding ? ' data-camera-building="' + route.cameraBuilding + '" data-camera-view="exterior"' : '';
+  const area = route.cameraArea ? ' data-camera-area="' + route.cameraArea + '"' : '';
+  const size = route.span ? ' · 桥长 ' + Math.round(route.span) + ' · 宽 ' + Math.round(route.width) + ' 世界单位' : '';
   return '<button type="button" class="nrow frost-objective" data-camera-x="' + route.x +
     '" data-camera-y="' + route.y + '" data-camera-height="' + (route.height ?? elevationAt(route.x, route.y)) +
-    '"' + range + ' title="定位' + route.name + heightHint(route) + distanceHint(route.id) + '">' +
+    '"' + range + building + area + ' title="定位' + route.name + size + heightHint(route) + distanceHint(route.id) + '">' +
     '<span class="nn">' + route.name + '</span></button>';
 }
 
@@ -113,7 +136,7 @@ function nodeStatus(sim, node) {
   }
   if (node.burningUntil > sim.t) {
     const remaining = secondsLeft(sim, node.burningUntil);
-    return [node.burningBy, '焚毁 ' + remaining + ' 秒', 'burning', 1 - remaining / sim.reinforcementRules.burnTime, '#dd865c'];
+    return [node.burningBy, '燃烧中 · ' + remaining + ' 秒', 'burning', 1 - remaining / sim.reinforcementRules.burnTime, '#dd865c'];
   }
   if (node.capturing && node.progress > 0) {
     return [node.capturing, '开旗 ' + pct(node.progress) + '%', 'active', node.progress];
@@ -137,9 +160,9 @@ function nodeStatus(sim, node) {
 export const frostpassMode = {
   id: 'frostpass',
   name: '霜狼山谷',
-  subtitle: '40 对 40 · 雪谷攻防',
-  size: Frostpass.size,
-  saveKey: 'frostpass_run_v1',
+  subtitle: `${size} 对 ${size} · 雪谷攻防`,
+  size,
+  saveKey: BATTLEFIELD_SAVE_KEYS.frostpass,
   teamNames,
   defaultLineup,
   ratedCounts,
@@ -147,15 +170,16 @@ export const frostpassMode = {
   objectiveLabel: '战场目标',
   objectiveHint: '点击定位',
   compactFeed: true,
+  startingExit: northBridge.a,
   castLabelDistance: 850,
-  overviewOffset: [225, 1500, 600],
+  overviewOffset: [0, 1770, 108],
   overviewZoomLimit: 1.2,
   focusOffset: [55, 475, 320],
-  createSimulation: profile => createSimulation(createFrostpassRules(profile)),
+  createSimulation: () => createSimulation(createFrostpassRules()),
   mountScene: mountFrostpassScene,
   services,
   clock: remaining => Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'),
-  lineupHint: kind => kind === 'random' ? '40 个位置独立随机' : '10 治疗 · 8 前排 · 6 潜行 · 10 远程 · 6 机动',
+  lineupHint: kind => kind === 'random' ? `${size} 个位置独立随机` : ratedHint,
   feed: sim => sim.frostEvents,
 
   result(sim, win, draw) {
@@ -180,14 +204,15 @@ export const frostpassMode = {
     const commanders = sides.map(side =>
       row('commander-' + side, sim.commanders[side].npcName, forts[side].commander)).join('');
     const captains = sides.map(side => row(captainPosts[side].id, sim.captains[side].npcName, captainPosts[side])).join('');
-    const groups = [['tower', '哨塔'], ['graveyard', '复活点'], ['mine', '矿场'], ['armory', '军械']];
+    const groups = [['tower', '哨塔与堡垒'], ['graveyard', '复活点'], ['mine', '矿场'], ['armory', '军械']];
     const supplies = sides.map(side => row('supply-' + side, forts[side].supply.name, forts[side].supply)).join('');
     const objectives = groups.map(([kind, title]) => {
       const nodes = sim.nodes.filter(node => node.kind === kind).sort((a, b) => a.y - b.y);
       return nodes.length ? group(title, nodes.map(node => row(node.id, node.name, node)).join('')) : '';
     }).join('');
-    $('node-list').innerHTML = group('指挥官', commanders) + group('前线队长', captains) + objectives + group('军资交付', supplies) +
-      group('地标', [...landmarks, westSummit].map(routeRow).join('')) +
+    $('node-list').innerHTML = group('重点地形与建筑', keySites.map(routeRow).join('')) +
+      group('指挥官', commanders) + group('前线队长', captains) + objectives + group('军资交付', supplies) +
+      group('地标', [...landmarks.filter(site => !keySiteIds.has(site.id)), westSummit].map(routeRow).join('')) +
       group('通道', routes.map(routeRow).join('')) +
       '<div class="frost-readiness"><span id="frost-readiness-p"></span><span id="frost-readiness-e"></span></div>' +
       '<div class="frost-recon" id="frost-recon" hidden></div>';

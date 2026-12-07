@@ -42,7 +42,7 @@ const EQUIPMENT_APPEARANCES = (() => {
     { id: 'pineveil', name: '松影披风', color: '#2f665b', trim: '#aacd9c' },
     { id: 'emberfall', name: '余烬披风', color: '#833e4c', trim: '#efad72' },
   ];
-  const twoHandedSpecs = ['warrior', 'retpal', 'bdk', 'fdk', 'survhunter'];
+  const twoHandedSpecs = ['warrior', 'fwar', 'retpal', 'bdk', 'udk', 'fdk', 'survhunter'];
   const rangedHunterSpecs = ['markhunter', 'bmhunter'];
   const fistSpecs = ['wwmonk', 'mwmonk', 'ensham', 'assassin', 'subtlety'];
   const clothCasterSpecs = ['discpriest', 'shadowpriest', 'firemage', 'frostmage', 'affwarlock', 'deswarlock'];
@@ -50,16 +50,16 @@ const EQUIPMENT_APPEARANCES = (() => {
     { id: 'greatsword', name: '大剑', grip: 'twoHanded', model: 'sword', mainHand: twoHandedSpecs },
     { id: 'greataxe', name: '长斧', grip: 'twoHanded', model: 'axe', mainHand: twoHandedSpecs },
     { id: 'maul', name: '重锤', grip: 'twoHanded', model: 'mace', mainHand: twoHandedSpecs },
-    { id: 'sword', name: '单手剑', grip: 'single', model: 'sword', mainHand: ['pwar', 'fdk'], offHand: ['fdk'] },
+    { id: 'sword', name: '单手剑', grip: 'single', model: 'sword', mainHand: ['pwar', 'ppal', 'outlaw', 'fdk'], offHand: ['fdk'] },
     { id: 'axe', name: '单手斧', grip: 'single', model: 'axe', mainHand: ['pwar', 'ensham'], offHand: ['ensham'] },
     { id: 'mace', name: '单手锤', grip: 'single', model: 'mace', mainHand: ['hpal', 'elsham', 'rstsham'] },
     { id: 'dagger', name: '匕首', grip: 'single', model: 'dagger', mainHand: ['assassin', 'subtlety'], offHand: ['assassin', 'subtlety'] },
     { id: 'glaive', name: '战刃', grip: 'single', model: 'glaive', mainHand: ['havoc', 'vengeance'], offHand: ['havoc', 'vengeance'] },
-    { id: 'shield', name: '盾牌', grip: 'shield', model: 'shield', offHand: ['pwar', 'hpal', 'elsham', 'rstsham'] },
+    { id: 'shield', name: '盾牌', grip: 'shield', model: 'shield', offHand: ['pwar', 'ppal', 'hpal', 'elsham', 'rstsham'] },
     { id: 'bow', name: '长弓', grip: 'bow', model: 'bow', mainHand: rangedHunterSpecs },
     { id: 'staff', name: '法杖', grip: 'staff', model: 'staff', mainHand: [
-      'discpriest', 'shadowpriest', 'elsham', 'rstsham', 'firemage', 'frostmage', 'affwarlock', 'deswarlock',
-      'wwmonk', 'mwmonk', 'gdruid', 'fdruid', 'rdruid', 'bdruid', 'devastation', 'preservation',
+      'discpriest', 'hpriest', 'shadowpriest', 'elsham', 'rstsham', 'firemage', 'frostmage', 'amage', 'affwarlock', 'deswarlock', 'demwarlock',
+      'wwmonk', 'bmonk', 'mwmonk', 'gdruid', 'fdruid', 'rdruid', 'bdruid', 'devastation', 'preservation', 'augvoker',
     ] },
   ];
   const addedWeaponTypes = [

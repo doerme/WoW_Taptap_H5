@@ -10,11 +10,13 @@
 import * as THREE from '../lib/three/three.module.min.js';
 import { OrbitControls } from '../lib/three/addons/controls/OrbitControls.js';
 import { BattleCamera } from './battle-camera.js';
+import { BattleMinimap } from './battle-minimap.js';
 import { createBattleSky } from './battle-sky.js';
 import { CameraOcclusion } from './camera-occlusion.js';
 import { UnitFigures } from './unit-figures.js';
+import { unitModelHeight } from './unit-forms.js';
 import { assignEquipment, skillModelAppearance } from './visual-config.js';
-import { animateGatePortal, animatePetModel, companionLunge, createGatePortal, createPetModel, createTotemModel, disposeSummonModel } from './summon-models.js';
+import { animateGatePortal, animatePetModel, companionLunge, createGatePortal, createGhoulModel, createPetModel, createTotemModel, disposeSummonModel } from './summon-models.js';
 import { CastHud } from './cast-hud.js';
 import { createPixelSprite } from './pixel-animation.js';
 import { pixelEffectFor, projectileColors, sceneEffectFor, spellSchool } from './combat-fx.js';
@@ -71,12 +73,29 @@ function fitView(camera, target, direction, samples, near, far, margin, bottomIn
   return { distance: far, target: fittedTarget.copy(target).addScaledVector(shift, far) };
 }
 
+function formationBounds(sim, units) {
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  for (const unit of units) {
+    if (!unit || unit.side !== 'p' || unit.dead || unit.npc) continue;
+    const { x, y: z } = unit;
+    const floor = sim.elevationAt(x, z, unit);
+    const top = floor + unitModelHeight(unit, sim.t) + 12;
+    box.expandByPoint(point.set(x - 16, floor, z - 16));
+    box.expandByPoint(point.set(x + 16, top, z + 16));
+  }
+  if (box.isEmpty()) return null;
+  const { min, max } = box;
+  return [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new THREE.Vector3(x, y, z))));
+}
+
 var V3 = {
 
   /* ================= 生命周期 ================= */
 
-  init(container, directionPad) {
+  init(container, directionPad, minimapCanvas) {
     this.container = container;
+    this.battleWrap = container.closest('.wrap');
 
     /* 渲染器：抗锯齿开，像素比封顶 2（4K 屏不爆帧） */
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -98,24 +117,23 @@ var V3 = {
     this.scene.fog = new THREE.Fog(this.scene.background, 1600, 2600);
     this.scene.add(this.sky);
 
-    /* 相机：斜俯视战场，OrbitControls 让玩家可以转着看 */
+    /* 自由镜头与角色跟随共用轨道控制，背后视角使用独立镜头。 */
     this.camera = new THREE.PerspectiveCamera(46, 4 / 3, 10);
     this.camera.position.set(760, 900, 1520);
     this.camera.lookAt(760, 0, 570);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(760, 0, 570);
-    this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI * 0.49;   // 别钻到地下
     this.controls.minDistance = 300;
     this.controls.screenSpacePanning = false;
-    this.controls.mouseButtons = {
-      LEFT: THREE.MOUSE.ROTATE,
-      MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: THREE.MOUSE.PAN,
-    };
     this.battleCamera = new BattleCamera(this.camera, this.controls, container, directionPad);
+    if (minimapCanvas) {
+      this.minimap = new BattleMinimap(minimapCanvas,
+        () => !this.isChaseView && this.battleCamera.inputAvailable(),
+        (x, z) => this.centerTacticalView(x, z));
+    }
     this.followRing = new THREE.Mesh(
       new THREE.RingGeometry(12, 14.4, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffe09a, depthWrite: false }),
@@ -185,9 +203,10 @@ var V3 = {
   showBattle(mode, sim) {
     if (this.sim === sim) return;
     const changed = this.mode !== mode;
-    const resetView = changed || this.isChaseView || this.battleCamera.isRespawnView;
+    this.minimap?.cancelDrag();
     this.battleCamera.clearInput();
     this.battleCamera.stopFollowing();
+    this.battleCamera.resetOcclusion();
     this.sim = sim;
     this.outfits = assignEquipment(sim.units);
     this.resetDynamic();
@@ -208,7 +227,7 @@ var V3 = {
       this.updateOverviewZoomLimit();
     }
     this.map.reset?.(sim);
-    if (resetView) this.resetCamera();
+    this.showStartingView();
   },
 
   assignUnitEquipment(unit) {
@@ -305,6 +324,7 @@ var V3 = {
     if (!(this.map?.overviewScale > 1) || this.container.clientWidth > 500) return 0;
     const frame = this.container.getBoundingClientRect();
     const controls = this.container.parentElement.querySelector('.camera-controls').getBoundingClientRect();
+    if (!controls.height) return 0;
     return THREE.MathUtils.clamp((frame.bottom - controls.top + 6) / Math.max(1, frame.height), 0, 0.6);
   },
 
@@ -322,6 +342,8 @@ var V3 = {
   resetCamera() {
     this.battleCamera.clearInput();
     this.battleCamera.stopFollowing();
+    this.battleCamera.setTacticalView(false);
+    this.updateOverviewZoomLimit();
     this.battleCamera.fitOnResize = true;
     this.battleCamera.setView(() => {
       this.cameraBounds = null;
@@ -332,9 +354,29 @@ var V3 = {
     });
   },
 
+  showStartingView() {
+    if (!this.sim) return;
+    const point = this.sim.spawnPoint({ side: 'p', dead: false });
+    const exit = this.mode?.startingExit;
+    this.startingYaw = exit ? Math.atan2(exit.x - point.x, exit.y - point.y) : Math.PI;
+    this.centerTacticalView(point.x, point.y, {
+      elevation: this.sim.elevationAt(point.x, point.y, point) + 12,
+      startingView: true,
+      startingYaw: this.startingYaw,
+      startingPitch: this.mode?.startingPitch,
+    });
+  },
+
+  centerTacticalView(x, z, options) {
+    this.map?.clearCutaway?.();
+    this.cameraBounds = null;
+    this.battleCamera.centerOn(this.sim, x, z, options);
+  },
+
   focusBounds(bounds, offset = this.mode?.focusOffset || [0, 360, 350], viewMode = 'free') {
     this.battleCamera.clearInput();
     this.battleCamera.stopFollowing(viewMode);
+    if (viewMode === 'free') this.battleCamera.setTacticalView(false);
     this.battleCamera.fitOnResize = true;
     this.battleCamera.setView(() => {
       this.cameraBounds = bounds;
@@ -344,6 +386,29 @@ var V3 = {
       this.camera.position.set(center.x + dx, center.y + dy, center.z + dz);
       this.fitCamera();
     });
+  },
+
+  focusFriendlyFormation() {
+    const { sim, startingYaw } = this;
+    const bounds = formationBounds(sim, sim.units);
+    if (bounds) this.focusBounds(bounds, [-Math.sin(startingYaw) * 260, 380, -Math.cos(startingYaw) * 260]);
+  },
+
+  trackFriendlyFormation(unitIds, dt) {
+    const { sim, battleCamera } = this;
+    if (!battleCamera.fitOnResize || !this.cameraBounds) return;
+    const units = unitIds?.map(id => sim.unitById(id)) ?? sim.units;
+    const bounds = formationBounds(sim, units);
+    if (!bounds) return;
+    this.cameraBounds = bounds;
+    const center = bounds[0].clone().lerp(bounds.at(-1), 0.5);
+    const target = this.controls.target;
+    const previous = target.clone();
+    target.lerp(center, 1 - Math.exp(-6 * dt));
+    this.camera.position.x += target.x - previous.x;
+    this.camera.position.z += target.z - previous.z;
+    this.camera.lookAt(target);
+    battleCamera.rememberPose();
   },
 
   focusPoint(x, z, elevation, range = 1, viewMode = 'free') {
@@ -357,7 +422,9 @@ var V3 = {
     this.focusBounds(bounds, undefined, viewMode);
   },
 
-  focusBuilding(id) { return this.map?.focusBuilding?.(id) ?? false; },
+  focusBuilding(id, view) { return this.map?.focusBuilding?.(id, view) ?? false; },
+
+  focusArea(id) { return this.map?.focusArea?.(id) ?? false; },
 
   overview() {
     this.map?.clearCutaway?.();
@@ -402,7 +469,7 @@ var V3 = {
   },
 
   /* 自动取景沿当前视线后退，确保地图提供的取景点全部落在画框内。 */
-  fitCamera(margin = 0.05) {
+  fitCamera(margin = 0.05, center = this.controls?.target, blend = 1) {
     if (!this.controls || !this.sim) return;
     const target = this.controls.target;
     const dir = this.camera.position.clone().sub(target);
@@ -415,10 +482,11 @@ var V3 = {
     ];
 
     const overview = !this.cameraBounds && this.map?.overviewScale > 1;
-    const fit = fitView(this.camera, overview ? this.overviewTarget() : target, dir, samples,
+    const fit = fitView(this.camera, overview ? this.overviewTarget() : center, dir, samples,
       this.controls.minDistance, this.controls.maxDistance, margin, overview ? this.overviewBottomInset() : 0);
-    target.copy(fit.target);
-    this.camera.position.copy(target).addScaledVector(dir, fit.distance);
+    const distance = THREE.MathUtils.lerp(this.camera.position.distanceTo(target), fit.distance, blend);
+    target.lerp(fit.target, blend);
+    this.camera.position.copy(target).addScaledVector(dir, distance);
   },
 
   /* ================= pixelfx 特效 ================= */
@@ -589,7 +657,10 @@ var V3 = {
 
   /* ================= 每帧渲染 ================= */
 
-  render(now, dt, sim, mode) {
+  render(now, dt, sim, mode, {
+    allowIdleFollow = false, allowOccludedFreeView = false, showCastLabels = true,
+    avoidObstacles = Boolean(this.battleWrap?.hasAttribute('data-training')),
+  } = {}) {
     if (!this.renderer || !this.figures) return;
     this.showBattle(mode, sim);
     const chaseUnit = this.battleCamera.chaseUnit(sim, () => this.overview());
@@ -603,19 +674,38 @@ var V3 = {
     this.map.update?.(sim, now);
     const units = sim.units.filter(unit => this.canSee(unit)
       && (!chaseUnit || unit.side === chaseUnit.side || !unit.stealth || !sim.isHidden(unit, chaseUnit)));
-    const chaseLift = control ? sim.controlJumpHeight(chaseUnit) : 0;
+    const jumper = sim.control?.unit;
+    const jumpProgress = jumper ? sim.controlJumpProgress(jumper) : null;
     const canSee = point => this.canSee(point);
     const detailView = {
       camera: this.battleCamera.activeCamera,
       viewportHeight: this.renderer.domElement.clientHeight,
       followed: chaseUnit ?? sim.unitById(this.followedUnitId),
+      startingYaw: this.startingYaw,
       canSee,
+      waterDepthAt: sim.waterDepthAt,
+      controlJump: jumpProgress == null ? null : { unit: jumper, progress: jumpProgress, lift: sim.controlJumpHeight(jumper) },
+      showChaseModel: chaseUnit ? pose => {
+        if (avoidObstacles) this.cameraOcclusion ??= new CameraOcclusion(this.mapRoot);
+        this.battleCamera.updateChasePose(pose, control?.pitch, dt, avoidObstacles ? this.cameraOcclusion : undefined);
+        return !this.battleCamera.chaseAtEye;
+      } : undefined,
     };
-    const chasePose = this.figures.sync(units, sim.t, sim.elevationAt, sim.totems, chaseUnit, chaseLift, detailView);
-    if (chasePose) {
-      this.cameraOcclusion ??= new CameraOcclusion(this.mapRoot);
-      this.battleCamera.updateChasePose(chasePose, control?.pitch, dt, this.cameraOcclusion);
-    }
+    const chasePose = this.figures.sync(units, sim.t, sim.elevationAt, sim.totems, chaseUnit, detailView);
+    const unitYaw = unit => this.figures.views.get(unit)?.state.renderedYaw;
+    const unitJumpTop = unit => this.figures.views.get(unit)?.state.jumpTop;
+    this.map.syncFlags?.(sim, now, { unitYaw, unitJumpTop, chaseUnit, chasePose });
+    const overviewScale = this.map.overviewScale ?? 1;
+    const followed = this.battleCamera.update(dt, sim, this.W, this.H, overviewScale, {
+      now, allowIdleFollow: allowIdleFollow && !sim.control?.unit,
+      minimapDragging: this.minimap?.pointer != null, units, canSee,
+      unitYaw,
+      getOcclusion: () => this.cameraOcclusion ??= new CameraOcclusion(this.mapRoot),
+      framedFocus: Boolean(this.cameraBounds && this.battleCamera.fitOnResize),
+      allowOccludedFreeView,
+      avoidObstacles,
+      restoreOverview: () => this.overview(),
+    });
     this.updateServices?.(sim, this.battleCamera.activeCamera, canSee, now);
     const visibleLeg = chaseUnit ? leg => skillLegVisible(leg, chaseUnit, sim, canSee) : null;
     if (chaseUnit) {
@@ -652,8 +742,6 @@ var V3 = {
     this.updatePixelFx(dt);
     this.updateSpellLinks(dt, visibleLeg);
 
-    const overviewScale = this.map.overviewScale ?? 1;
-    const followed = this.battleCamera.update(dt, sim, this.W, this.H, overviewScale);
     const ringUnit = chaseUnit ? this.controlTarget : followed;
     this.followRing.visible = Boolean(ringUnit && !ringUnit.dead && this.canSee(ringUnit)
       && (!chaseUnit || sim.targetableForControl(chaseUnit, ringUnit) && sim.canAffect(chaseUnit, ringUnit)));
@@ -666,18 +754,23 @@ var V3 = {
       const slopeZ = chaseUnit ? (sim.elevationAt(x, y + 4, ringUnit) - sim.elevationAt(x, y - 4, ringUnit)) / 8 : 0;
       this.followRing.rotation.set(Math.atan(-slopeZ), 0, Math.atan(slopeX));
     }
-    const distance = chaseUnit ? 0 : this.camera.position.distanceTo(this.controls.target);
+    const camera = this.battleCamera.activeCamera;
+    const target = this.battleCamera.activeTarget;
+    const distance = chaseUnit ? 0 : camera.position.distanceTo(target);
     this.scene.fog.near = Math.max(1600, distance - 250 * overviewScale);
     this.scene.fog.far = Math.max(2600, distance + 1500 * overviewScale);
     this.sky.material.uniforms.time.value = now / 1000;
-    const camera = this.battleCamera.activeCamera;
     this.renderer.render(this.scene, camera);
+    this.minimap?.render(now, {
+      visible: !this.isChaseView && !window.FXDEMO && !this.battleWrap?.hasAttribute('data-training'),
+      sim, mode, camera, target, units, canSee,
+    });
     this.updateEntryMarker(camera);
     this.updateCharacterFeedback(control, chasePose, camera);
-    const showCastLabels = !chaseUnit && distance <= (mode.castLabelDistance ?? Infinity);
-    if (showCastLabels) this.castHud.render(sim, camera, now, sim.elevationAt, entity => this.canSee(entity));
+    const castLabelsVisible = showCastLabels && !chaseUnit && distance <= (mode.castLabelDistance ?? Infinity);
+    if (castLabelsVisible) this.castHud.render(sim, camera, now, sim.elevationAt, entity => this.canSee(entity));
     else if (this.castLabelsVisible) this.castHud.reset();
-    this.castLabelsVisible = showCastLabels;
+    this.castLabelsVisible = castLabelsVisible;
   },
 
   // 一条模拟事件只派发一次，范围、弹射和治疗各走自己的表现。
@@ -962,9 +1055,11 @@ var V3 = {
     ring.position.set(x, 0, z);
   },
 
-  /* --- 猎人战斗宠物 --- */
+  /* --- 战斗宠物（猎人宠物 / 邪DK食尸鬼，按 summonModel 分型） --- */
   makePet(p) {
-    const { grp, legs, jaw, mats } = createPetModel(skillModelAppearance('summon-models', p.ownerCls, 'pet'));
+    const id = p.summonModel || 'pet';
+    const factory = id === 'ghoul' ? createGhoulModel : createPetModel;
+    const { grp, legs, jaw, mats } = factory(skillModelAppearance('summon-models', p.ownerCls, id));
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(10.6, 12.8, 24),
       new THREE.MeshBasicMaterial({ color: 0x5b9bd8, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })

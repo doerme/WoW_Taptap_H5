@@ -1,5 +1,6 @@
 import { mountArathiScene } from './arathi-scene.js';
 import { revivalService, secondsUntil } from './battlefield-services.js';
+import { BATTLEFIELD_SAVE_KEYS } from './battlefield-saves.js';
 
 const baseNames = { p: '联盟营地', e: '部落营地' };
 const services = [
@@ -29,13 +30,15 @@ export const arathiMode = {
   name: '阿拉希盆地',
   subtitle: '15 对 15 · 开旗战',
   size: SQUAD_SIZE,
-  saveKey: 'ab_run_v1',
+  saveKey: BATTLEFIELD_SAVE_KEYS.arathi,
   defaultLineup: DEFAULT_CLASS_LINEUP,
+  fixedRulesProfile: 'standard',
   objectiveLabel: '据 点',
   objectiveHint: '小圈开旗 · 大圈看战况',
   compactFeed: false,
-  overviewOffset: [0, 900 * ARATHI_SCALE, (FIELD.h / 2 + 380) * ARATHI_SCALE],
-  createSimulation: profile => createSimulation(createArathiRules(profile)),
+  startingExit: ArathiMap.startGates.p,
+  overviewOffset: [0, 1340 * ARATHI_SCALE, 820 * ARATHI_SCALE],
+  createSimulation: () => createSimulation(ArathiRules),
   mountScene: mountArathiScene,
   services,
   clock: remaining => remaining,
@@ -64,10 +67,9 @@ export const arathiMode = {
       const z = Math.round((sim.groundAt(n.x, n.y) - datum) / ARATHI_HEIGHT_UNIT);
       const mark = z >= 8 ? ' ▲' : z <= -4 ? ' ▼' : '';
       const height = z > 0 ? '+' + z : z;
-      const terrainView = n.id === 'mill' || n.id === 'mine' ? ' data-camera-building="' + n.id + '"' : '';
-      const graveyard = sim.usesWotlkRules ? ' · 墓地 ID ' + ArathiMap.graveyards[n.id].sourceId : '';
+      const graveyard = ' · 墓地 ID ' + ArathiMap.graveyards[n.id].sourceId;
       return '<button type="button" class="nrow" data-camera-x="' + n.flag.x +
-        '" data-camera-y="' + n.flag.y + '"' + terrainView + ' title="定位' + n.name + ' · 相对铁匠铺 Z ' + height +
+        '" data-camera-y="' + n.flag.y + '" data-camera-building="' + n.id + '" title="定位' + n.name + ' · 相对铁匠铺 Z ' + height +
         graveyard + ' · 旗杆 ' + n.flag.r / YARD + ' 码内站定开旗">' +
         '<i class="ndot" id="ndot' + i + '"></i>' +
         '<span class="nn">' + n.name + mark + '</span>' +

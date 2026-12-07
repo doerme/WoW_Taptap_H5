@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createCanyonRules } from '../canyon.js';
 import { createFrostpassRules } from '../frostpass.js';
 import { canWalk as canyonCanWalk, canyonRim, headquarters, midfield } from '../js/canyon-map.js';
-import { canWalk as frostCanWalk, forts, frostpassScale } from '../js/frostpass-map.js';
+import { canWalk as frostCanWalk, forts, frostpassScale, passes } from '../js/frostpass-map.js';
 
 const scripts = ['data.js', 'arathi-terrain.js', 'sim.js', 'arathi.js']
   .map(file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
@@ -98,11 +98,12 @@ test('实际山坡阻挡同层移动，双向的路径检查拒绝直穿陡坡',
   assert.equal(sim.layerAt(start.x, start.y), sim.layerAt(steep.x, steep.y));
   sim.moveControlled(unit, 0, -1, 1);
   assert.ok(unit.y > steep.y);
-  const frostPoint = (x, y) => ({ x: x * frostpassScale, y: y * frostpassScale });
+  const gorge = passes.find(pass => pass.id === 'pine-gorge');
+  const gorgeSlope = offset => ({ x: gorge.x - offset * frostpassScale, y: gorge.y });
   const { y } = midfield[0], { west } = canyonRim(y);
   for (const [a, b, walk] of [
     [{ x: west + 6, y }, { x: west - 6, y }, canyonCanWalk],
-    [frostPoint(1008, 2224), frostPoint(1008, 2236), frostCanWalk],
+    [gorgeSlope(42), gorgeSlope(54), frostCanWalk],
   ]) {
     assert.equal(walk(a, b), false);
     assert.equal(walk(b, a), false);
@@ -112,12 +113,14 @@ test('实际山坡阻挡同层移动，双向的路径检查拒绝直穿陡坡',
 test('阿拉希允许从岛边落水和被击退下崖，按实际落点结算', () => {
   const { sim, unit } = setup(ArathiRules, world(593, 640));
   assert.equal(sim.layerAt(unit.x, unit.y), 1);
+  const hp = unit.maxHp / 2;
+  unit.hp = hp;
   for (let tick = 0; tick < 130; tick++) {
     sim.t += 1 / 60;
     sim.moveControlled(unit, -0.5, Math.sqrt(0.75), 1 / 60);
   }
   assert.equal(sim.inWater(unit.x, unit.y), true);
-  assert.equal(unit.hp, unit.maxHp);
+  assert.equal(unit.hp, hp);
   assert.equal(sim.stat.splash, 1);
 
   const ledge = world(470, 820);
@@ -132,18 +135,40 @@ test('阿拉希允许从岛边落水和被击退下崖，按实际落点结算',
   assert.ok(unit.hp < unit.maxHp);
 });
 
-test('阿拉希的深水阻挡手动移动和长距离位移，浅滩可上岸', () => {
-  const shallow = world(1050, 570), island = world(938, 570);
+test('阿拉希接管角色可双向游过湖面和农场支流，入水下马并从对岸上岸', () => {
+  for (const [a, b] of [[world(1095, 570), world(936, 570)], [world(1300, 650), world(1300, 806)]]) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const { sim, unit } = setup(ArathiRules, from);
+      assert.ok(sim.takeControl(unit.id, Math.atan2(to.x - from.x, to.y - from.y)));
+      unit.mounted = true;
+      sim.setControlInput(1, 0);
+      let crossedDeepWater = false;
+      for (let tick = 0; tick < 2400 && Math.hypot(unit.x - to.x, unit.y - to.y) > 1; tick++) {
+        sim.t += 1 / 60;
+        sim.updateUnit(unit, 1 / 60);
+        crossedDeepWater ||= ArathiMap.deepWaterAt(unit.x, unit.y);
+        if (sim.inWater(unit.x, unit.y)) assert.equal(unit.mounted, false);
+      }
+      assert.ok(crossedDeepWater);
+      assert.ok(Math.hypot(unit.x - to.x, unit.y - to.y) <= 1);
+      assert.equal(sim.inWater(unit.x, unit.y), false);
+      assert.equal(unit.hp, unit.maxHp);
+    }
+  }
+});
+
+test('阿拉希的深水可到达，水中能找上岸点，铁匠铺的陡岸仍挡住位移', () => {
+  const shallow = world(1050, 570), deep = world(995, 540), cliff = world(760, 470);
   const { sim, unit } = setup(ArathiRules, shallow);
   assert.ok(sim.inWater(unit.x, unit.y));
-  assert.equal(ArathiMap.traceGround(shallow.x, shallow.y, island.x, island.y).block, 'deep-water');
-  sim.moveControlled(unit, -1, 0, 3);
-  assert.ok(unit.x < shallow.x && unit.x > island.x);
-  assert.ok(!ArathiMap.deepWaterAt(unit.x, unit.y));
-  sim.displace(unit, island.x, island.y);
-  assert.ok(unit.x > island.x && !ArathiMap.deepWaterAt(unit.x, unit.y));
+  sim.displace(unit, deep.x, deep.y);
+  assert.deepEqual({ x: unit.x, y: unit.y }, deep);
+  assert.ok(ArathiMap.deepWaterAt(unit.x, unit.y));
   const shore = sim.shoreGoal(unit);
   assert.ok(shore && !sim.inWater(shore.x, shore.y) && ArathiMap.clearSegment(unit, shore));
+  assert.ok(ArathiMap.traceGround(unit.x, unit.y, cliff.x, cliff.y).block);
+  sim.displace(unit, cliff.x, cliff.y);
+  assert.equal(sim.layerAt(unit.x, unit.y), 0);
 });
 
 test('峡谷墙面有厚度，阿拉希角色和宠物走到对侧需要绕过外墙', () => {

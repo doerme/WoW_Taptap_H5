@@ -10,7 +10,7 @@ export function skillModelAppearance(type, cls, id, settings = active[type]) {
   return { ...defaults, ...own(own(settings, cls), id) };
 }
 
-function randomPresetIndex(count) {
+export function randomAppearanceIndex(count) {
   const sample = new Uint32Array(1);
   const range = 2 ** 32;
   const limit = range - range % count;
@@ -20,7 +20,7 @@ function randomPresetIndex(count) {
   return sample[0] % count;
 }
 
-export function assignEquipment(units, bySpec = active['spec-equipment'], chooseIndex = randomPresetIndex) {
+export function assignEquipment(units, bySpec = active['spec-equipment'], chooseIndex = randomAppearanceIndex) {
   const assignments = new WeakMap();
   for (const unit of units) {
     const choices = own(bySpec, unit.cls);

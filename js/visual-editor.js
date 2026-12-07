@@ -4,7 +4,7 @@ import { createModelPreview } from './model-preview.js';
 import { createSceneSpellPreview } from './scene-spell-preview.js';
 import { TYPHOON_DURATION } from './scene-spell-fx.js';
 import { defaultEquipment } from './unit-figures.js';
-import { unitForm } from './unit-forms.js';
+import { isHumanForm, unitForm } from './unit-forms.js';
 import { isWearableForm } from './unit-biped.js';
 import { skillModelAppearance } from './visual-config.js';
 import { wotlkItems, wotlkSpells } from './wotlk-reference.js';
@@ -524,26 +524,37 @@ function updatePreview() {
         $('model-empty').hidden = false;
       }
     }
+    $('model-gender-field').hidden = true;
     if (validationError()) return;
+    const pose = $('pose').value;
+    let previewCls = cls;
+    let appearance, outfit;
     if (isSkillModel()) {
       const { cls, id } = currentSkillModel();
       const model = skillModelAppearance(type, cls, id, current().draft);
-      if (isSummon()) modelPreview?.updateSummon(cls, id, model);
-      else modelPreview?.update(cls, { form: id, ...model }, $('pose').value);
+      if (isSummon()) {
+        modelPreview?.updateSummon(cls, id, model);
+        return;
+      }
+      previewCls = cls;
+      appearance = { form: id, ...model };
     } else if (isEquipment()) {
       const model = own(JSON.parse(states['spec-models'].saved), cls) || {};
       const form = unitForm({ cls }, 0, model);
       const hasEquipment = isWearableForm(form);
       $('gear-form-field').hidden = hasEquipment;
       $('gear-form').options[0].textContent = '战场形态 · ' + formNames[form];
-      const appearance = !hasEquipment && $('gear-form').value === 'fitting' ? { ...model, form: 'humanoid' } : model;
-      const pose = $('pose').value;
-      const outfit = equipment.resolve(settings());
+      appearance = !hasEquipment && $('gear-form').value === 'fitting' ? { ...model, form: 'humanoid' } : model;
+      outfit = equipment.resolve(settings());
       $('gear-cloak-note').hidden = form !== 'dracthyr' || pose === 'ride' || !outfit?.back;
-      modelPreview?.update(cls, appearance, pose, { equipment: outfit, fitting: true });
     } else {
-      modelPreview?.update(cls, bucket(), $('pose').value);
+      appearance = bucket();
     }
+    const form = unitForm({ cls: previewCls, role: CLASSES[previewCls].role, mounted: pose === 'ride' }, 0, appearance || {});
+    $('model-gender-field').hidden = !isHumanForm(form);
+    modelPreview?.update(previewCls, appearance, pose, {
+      equipment: outfit, fitting: isEquipment(), modelGender: $('model-gender').value,
+    });
     return;
   }
   const invalid = validationError();
@@ -869,6 +880,7 @@ $('reload').addEventListener('click', () => load(type, { discard: current().reco
 $('replay').addEventListener('click', updatePreview);
 $('pose').addEventListener('change', updatePreview);
 $('gear-form').addEventListener('change', updatePreview);
+$('model-gender').addEventListener('change', updatePreview);
 new ResizeObserver(() => { if (!usesModel() && stage !== 'scene') updatePreview(); }).observe($('pixel-view'));
 window.addEventListener('beforeunload', event => {
   if (canWrite && Object.values(states).some(state => JSON.stringify(state.draft) !== state.saved)) {

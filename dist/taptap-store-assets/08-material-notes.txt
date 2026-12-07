@@ -1,4 +1,6 @@
-《战场指挥官》TapTap 审核修订物料
+《战场指挥官》TapTap 发布物料（2026-12-06）
+
+游戏包同步基准：WoW_ArathiBasin 756f6e5。游戏入口：game/index.html。
 
 在 TapTap 控制台将游戏标题填写为「战场指挥官」，字段内只输入五个汉字。宣传图、横版封面、游戏 Logo 和商店文案均使用这个标题。
 
@@ -10,8 +12,41 @@
 07-store-copy.txt           简介、开发者的话、更新日志
 09-game-logo.png             游戏 Logo
 10-horizontal-cover.jpg     横版封面
+11-game-guide.md             当前玩法、操作、新手训练及版本说明
+12-screenshot-duel.png       插旗决斗截图
+13-screenshot-training.png   新手基础操控训练截图
+14-screenshot-arathi-control.png    阿拉希盆地角色接管视角（第二张）
+15-screenshot-canyon-control.png    战歌峡谷角色接管视角（第二张）
+16-screenshot-frostpass-control.png 霜狼山谷角色接管视角（第二张）
+17-screenshot-duel-control.png      插旗决斗角色接管视角（第二张）
+18-battle-arathi-15s.mp4      阿拉希盆地争夺场景，15 秒
+19-battle-canyon-15s.mp4      战歌峡谷争夺场景，15 秒
+20-battle-frostpass-15s.mp4   霜狼山谷争夺场景，15 秒
+21-battle-duel-15s.mp4        插旗决斗交战场景，15 秒
 
-三张截图从当前 H5 游戏直接截取，均为 1600 × 900。前两张使用自由观察视角，第三张展示雪谷全图。Logo 采用透明 PNG，主体居中并尽量贴合画布。宣传图和 Logo 使用内置 imagegen 制作，横版封面沿用同一款 Logo。
+四张战场总览截图与实机录屏在本次同步后的 H5 游戏中重新采集，四张角色接管视角截图及新手训练截图来自本次 H5 发布包运行检查。每个战场两张，共八张战场截图，另附一张训练截图；九张截图均为 1600 × 900。录屏依次展示阿拉希、战歌、霜狼山谷和插旗决斗。Logo 采用透明 PNG，主体居中并尽量贴合画布。沿用现有游戏图标、宣传图、Logo 和横版封面。
+
+游戏内截图尺寸和比例规范（按本次提供的上传要求）
+1. 横图：宽高比在 8:3 到 8:5 之间，分辨率不低于 1280 × 720 px。
+2. 竖图：宽高比在 3:8 到 5:8 之间，分辨率不低于 720 × 1280 px。
+3. 所有截图的宽高比必须与第一张保持一致。大部分手机截图在满足上述条件时可直接上传。
+本次第一张使用 03-screenshot-arathi.png，尺寸为 1600 × 900，宽高比为 16:9；其余截图统一使用相同尺寸，不混用竖图。
+战场截图上传顺序（按战场配对，第一张保持阿拉希总览）：
+03-screenshot-arathi.png → 14-screenshot-arathi-control.png →
+04-screenshot-canyon.png → 15-screenshot-canyon-control.png →
+05-screenshot-frostpass.png → 16-screenshot-frostpass-control.png →
+12-screenshot-duel.png → 17-screenshot-duel-control.png。
+13-screenshot-training.png 为额外的新手训练截图，需要时可排在八张战场截图之后。
+运行 package_h5.py 打包时，会校验全部截图的 PNG 格式、最低分辨率、允许比例范围，以及与第一张比例的一致性。
+
+战场短视频规范（按本次提供的上传要求）
+1. 视频文件格式为 .mp4 或 .mov，编码为 H.264 或 HEVC（H.265）。
+2. 单个视频文件大小在 5 GB 以内。
+3. 短边不得低于 540 px，宽高比支持 21:9 到 9:21。
+本次四段视频各为 15 秒，统一使用 MP4 / H.264、1600 × 900、16:9、30 fps、yuv420p，已启用 faststart，未添加音轨。
+视频录制游戏的真实 AI 交战过程，略过备战和行军等待；正式录制以正常游戏速度运行，没有修改伤害、血量或胜负规则。
+阿拉希展示铁匠铺争夺；战歌展示峡谷交战；霜狼展示雪地据点附近交战；插旗展示圈内 1 对 1 决斗。
+录制与校验脚本：tools/record-battle-videos.cjs。逐秒交战状态、视频规格和首尾画面位于 dist/battle-video-check/，检查资料不放入上传物料 ZIP。
 
 官方规格
 https://developer.taptap.cn/docs/store/release/publish/material/

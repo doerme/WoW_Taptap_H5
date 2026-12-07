@@ -9,7 +9,7 @@
      农场         —— 东南，部落基地脚下
      矿洞         —— 东北
      伐木场       —— 西南
-     铁匠铺       —— 正中，一圈水围着，南北两座木桥进出
+   铁匠铺       —— 正中，南北两座桥跨过河湾
    ========================================================== */
 
 
@@ -37,7 +37,7 @@ var BASES = {
   e: { x: 1310, y: 1015, r: 48 },   // 部落 · 污染者之穴
 };
 
-/* 湖岸沿斜向拉出两片河湾，两座主桥仍沿南北轴接入铁匠铺。 */
+/* 河湾沿斜向展开，两座主桥留在南北轴上。 */
 var WATER = {
   cx: 760, cy: 570,
   ia: 190, ib: 180,
@@ -45,10 +45,7 @@ var WATER = {
 };
 var WATER_OUTER_LIMIT = 1.34;
 
-/* 只用偶次谐波（cos 4θ / 6θ / 8θ）：
-   偶次谐波在 θ → θ+π 下不变，所以每块地形都严格关于自己的中心点对称，
-   整张地图在 180° 旋转下才真正对等 —— 联盟和部落走的是同一张图，
-   不会出现「水面往东鼓一点、部落多绕三步」这种隐性偏差。 */
+/* 台地的基础轮廓采用偶次谐波，保留相对坡口的对称。 */
 function wobble(ang, seed, amp) {
   const k = amp === undefined ? 1 : amp;
   return 1
@@ -81,16 +78,17 @@ function bayDip(ang) {
    栈道方案视觉效果一样，但桥上的攻防路线不变。 */
 /* 岛扩到 190×180 后，崖线外推到 y≈397 / 743、岸线到 y≈322 / 818：
    主桥往南北各探出去一截，跨水段仍是完整的一段木桥。 */
-var BRIDGES = [
-  { x1: 760, y1: 250, x2: 760, y2: 430 },   // 正北 · 12 点，跨水主桥
-  { x1: 760, y1: 710, x2: 760, y2: 890 },   // 正南 · 6 点，与北桥严格点对称
-];
 var BRIDGE_HALF = 32;
-/* 岸上的上桥栈道：绕岛心从正北/正南各偏 15°，两端严格点对称。
-   (677,261) 朝马厩，(843,879) 朝农场，waterK≈1.10，都在干岸上。 */
+const FARM_MINE_BRIDGE = { x1: 1228, y1: 643, x2: 1241, y2: 766, half: 23, channel: true };
+var BRIDGES = [
+  { x1: 760, y1: 250, x2: 760, y2: 430, half: BRIDGE_HALF },
+  { x1: 760, y1: 710, x2: 760, y2: 890, half: BRIDGE_HALF },
+  FARM_MINE_BRIDGE,
+];
+/* 岸上的斜向引道，接到两座主桥的外端。 */
 var BRIDGE_APPROACH = [
-  { x1: 677, y1: 261, x2: 760, y2: 300 },
-  { x1: 843, y1: 879, x2: 760, y2: 840 },
+  { x1: 701, y1: 236, x2: BRIDGES[0].x1, y2: BRIDGES[0].y1 },
+  { x1: 819, y1: 904, x2: BRIDGES[1].x2, y2: BRIDGES[1].y2 },
 ];
 
 /* ---------- 高低地形 ----------
@@ -180,6 +178,7 @@ function snapRamps() {
          waterNav 的桥轴投影就会把人往回送 —— 在引桥口来回折返出不来。 */
       let nearB = null, nearD = 1e9;
       for (const b of BRIDGES) {
+        if (b.channel) continue;
         const d1 = Math.hypot(b.x1 - ax, b.y1 - ay), d2 = Math.hypot(b.x2 - ax, b.y2 - ay);
         if (Math.min(d1, d2) < nearD) { nearD = Math.min(d1, d2); nearB = { b: b, end1: d1 < d2 }; }
       }
@@ -204,31 +203,36 @@ snapRamps();
 // Wall and support dimensions are shared by the scene and ground movement.
 var ARATHI_BUILDINGS = {
   mill: { x: -105, z: 26, parts: [
-    ['timber', 66, 26, 4, 0, 15, -17],
-    ...[-32, 0, 32].map(x => ['darkWood', 5, 32, 6, x, 17, 17]),
-    ...[-32, 32].map(x => ['timber', 5, 30, 29, x, 16, -5]),
+    ['timber', 72, 29, 5, 0, 14.5, -19],
+    ...[-34, 0, 34].map(x => ['darkWood', 6, 36, 7, x, 18, 19]),
+    ...[-34, 34].map(x => ['timber', 6, 25, 32, x, 12.5, -1]),
+    ...[-18, 9].map(z => ['darkWood', 4.5, 25, 4.5, -51, 12.5, z]),
   ] },
   bs: { x: -99, z: -73, parts: [
-    ['stone', 62, 25, 34, 0, 12.5, -4],
-    ...[-22, 6].map(x => ['darkWood', 4, 18, 4, x, 9, 28]),
-    ['stone', 19, 12, 10, -8, 6, 17],
+    ['stone', 64, 28, 32, 0, 14, -8],
+    ...[-26, 23].map(x => ['darkWood', 5, 21, 5, x, 10.5, 29]),
+    ['stone', 20, 14, 14, -12, 7, 15],
   ] },
   farm: { x: 110, z: 24, parts: [['clay', 69, 28, 41, 0, 14, 0]] },
   st: { x: -110, z: -24, parts: [
-    ['timber', 70, 26, 4, 0, 13, -18],
-    ...[-33, -11, 11, 33].flatMap(x => [
-      ['darkWood', 4, 27, 5, x, 13.5, 18], ['timber', 3, 10, 34, x, 5, 0],
+    ['timber', 72, 28, 5, 0, 14, -20],
+    ...[-34, -11, 11, 34].flatMap(x => [
+      ['darkWood', 5, 29, 5, x, 14.5, 20], ['timber', 3, 11, 36, x, 5.5, 0],
     ]),
   ] },
   mine: { x: 100, z: -26, yaw: -0.62, parts: [
-    ['facade', 48, 35, 2, 0, 0, 7],
-    ...[-1, 1].map(side => ['wood', 6, 34, 7, side * 23, 17, 11, side * 0.12]),
+    ['facade', 46, 39, 2, 0, 0, -11],
+    ...[-1, 1].map(side => ['wood', 6, 32, 8, side * 22, 16, 16, side * 0.12]),
+    ...[-1, 1].map(side => ['shale', 29, 37, 34, side * 36, 15, -7]),
   ] },
   p: { x: -68, z: -16, yaw: 0.9, parts: [
-    ...[-28, 28].map(x => ['stone', 21, 37, 25, x, 10, 0]),
+    ...[-33, 33].map(x => ['stone', 25, 47, 36, x, 23.5, -8]),
+    ['stone', 69, 32, 7, 0, 16, -26],
+    ...[-18.5, 18.5].map(x => ['ashlar', 5.5, 17, 5, x, 8.5, 12.5]),
   ] },
   e: { x: 68, z: 16, yaw: Math.PI + 0.9, parts: [
-    ...[-29, 29].flatMap(x => [-14, 14].map(z => ['post', 10, 44, 10, x, 13, z])),
+    ...[-34, 34].flatMap(x => [-19, 17].map(z => ['post', 10, 43, 10, x, 21.5, z])),
+    ['timber', 72, 28, 7, 0, 14, -22],
   ] },
 };
 
@@ -313,60 +317,79 @@ const ARATHI_SUPPLY_POINTS = {
   st:   { x: 477, y: 352 },
 };
 
-// 东岸绕行路的两端接南北岸，西岸使用对应的镜像路。
-const eastBankTrail = [[760, 207], [917, 218], [976, 361], [1087, 485],
-  [1152, 622], [1097, 755], [981, 867], [760, 933]];
+const oppositePoint = ([x, y]) => [FIELD.w - x, FIELD.h - y];
+const westBankTrail = [[760, 207], [852, 207], [917, 235], [953, 334], [1002, 412],
+  [1094, 497], [1152, 622], [1125, 695], [1080, 770], [981, 867], [880, 922], [760, 933]].map(oppositePoint);
+const mineBridgeHead = [FARM_MINE_BRIDGE.x1, FARM_MINE_BRIDGE.y1];
+const farmBridgeHead = [FARM_MINE_BRIDGE.x2, FARM_MINE_BRIDGE.y2];
+const farmJunction = [1138, 751], southBankTurn = [1185, 752];
+const eastBankNorth = [[760, 207], [852, 207], [917, 235], [953, 334], [1002, 412],
+  [1094, 497], [1121, 555], [1154, 593], mineBridgeHead];
+const eastBankSouth = [farmBridgeHead, southBankTurn, farmJunction, [1080, 770], [981, 867], [880, 922], [760, 933]];
+const channelMouthTrail = [[1121, 555], [1098, 602], [1082, 628]];
 
-/* 道路供渲染使用。坡段采用校准后的端点，保持地面小径与可走的坡口连接。 */
-var ROADS = (function () {
-  const northBridge = BRIDGES[0], northSlope = RAMPS[6], eastSlope = RAMPS[7];
-  const millEntrance = [northSlope.x2, northSlope.y2];
-  const millExit = [eastSlope.x2, eastSlope.y2];
-  const bridgeEntrance = [northBridge.x1, northBridge.y1];
-  const stableYard = [stableSite.x, stableSite.y];
-  const paths = [
-    [[BASES.p.x, BASES.p.y], [268, 162], [323, 206], [386, 260], stableYard],
-    [stableYard, [520, 287], [594, 268], [663, 256], [720, 251], bridgeEntrance],
-    [stableYard, [398, 406], [356, 493], [332, 555], millEntrance],
-    [[BASES.p.x, BASES.p.y], [212, 246], [246, 370], [283, 481], [332, 555]],
-    [millEntrance, [northSlope.x1, northSlope.y1], [351, 799], [lumberSite.x, lumberSite.y],
-      [eastSlope.x1, eastSlope.y1], millExit],
-    [millExit, [600, 893], [680, 901], [BRIDGES[1].x2, BRIDGES[1].y2]],
-    [[WATER.cx, RAMPS[0].y1], [WATER.cx - 12, 511], [WATER.cx, WATER.cy]],
-    eastBankTrail,
-  ];
-  return paths.flatMap(path => path.slice(1).flatMap(([x2, y2], i) => {
-    const [x1, y1] = path[i];
-    return [[x1, y1, x2, y2], [FIELD.w - x1, FIELD.h - y1, FIELD.w - x2, FIELD.h - y2]];
-  }));
+function roundRoadCorners(points) {
+  const turnTo = (origin, neighbor) => {
+    const distance = Math.hypot(neighbor[0] - origin[0], neighbor[1] - origin[1]);
+    const blend = Math.min(0.28, 19 / distance);
+    return origin.map((value, axis) => value + (neighbor[axis] - value) * blend);
+  };
+  return points.flatMap((corner, i) => {
+    if (i === 0 || i === points.length - 1) return [corner];
+    const start = turnTo(corner, points[i - 1]), end = turnTo(corner, points[i + 1]);
+    return [0, 1 / 3, 2 / 3, 1].map(t => start.map((value, axis) =>
+      (1 - t) ** 2 * value + 2 * (1 - t) * t * corner[axis] + t * t * end[axis]));
+  });
+}
+
+const ARATHI_ROADS = (() => {
+  const tracks = [];
+  const site = ({ x, y }) => [x, y];
+  const outer = ({ x2, y2 }) => [x2, y2];
+  const inner = ({ x1, y1 }) => [x1, y1];
+  const [northBridge, , eastBeach, westBeach, mineSouth, mineWest, millNorth, millEast] = RAMPS;
+  const stable = site(stableSite), mill = site(lumberSite), mine = site(mineSite);
+  const base = site(BASES.p), gate = site(ARATHI_START_GATES.p);
+  const approach = BRIDGE_APPROACH[0];
+  const bank = [[400, 389], [371, 471], [339, 548], [331, 588]];
+  const pass = [[602, 914], [663, 921], [719, 913], [752, 900]];
+  const add = (halfWidth, points) => {
+    const line = roundRoadCorners(points);
+    tracks.push({ halfWidth, points, line, segments: line.slice(1).map((point, i) => [...line[i], ...point]) });
+  };
+  const pair = (halfWidth, points, opposite = points.map(oppositePoint)) => {
+    add(halfWidth, points);
+    add(halfWidth, opposite);
+  };
+  pair(13, [base, gate, [300, 208], [348, 228], [390, 269], stable]);
+  pair(13, [stable, [500, 311], [569, 287], [630, 254], inner(approach), outer(approach)]);
+  add(11, [stable, ...bank, outer(millNorth)]);
+  add(11, [oppositePoint(stable), [1106, 778], farmJunction]);
+  add(11, [farmJunction, southBankTurn, farmBridgeHead]);
+  add(11, [farmBridgeHead, mineBridgeHead]);
+  add(11, [mineBridgeHead, [1207, 579], outer(mineSouth)]);
+  pair(7, [base, [213, 227], [241, 323], [267, 409], [300, 491], bank[2]],
+    [oppositePoint(base), [1323, 922], [1323, 844], [1301, 796], [1266, 768], farmBridgeHead]);
+  pair(11, [outer(millNorth), inner(millNorth)], [outer(mineSouth), inner(mineSouth)]);
+  pair(11, [inner(millNorth), [347, 796], [381, 822], mill, inner(millEast)],
+    [inner(mineSouth), [1168, 353], [1142, 324], mine, inner(mineWest)]);
+  pair(11, [inner(millEast), outer(millEast)], [inner(mineWest), outer(mineWest)]);
+  pair(11, [outer(millEast), ...pass, [BRIDGES[1].x2, BRIDGES[1].y2]],
+    [outer(mineWest), ...pass.map(oppositePoint), [BRIDGES[0].x1, BRIDGES[0].y1]]);
+  const smith = site(smithSite);
+  pair(12, [inner(northBridge), [748, 507], [747, 540], smith]);
+  pair(7, [smith, [801, 555], inner(eastBeach)], [smith, [720, 585], inner(westBeach)]);
+  add(8, westBankTrail);
+  add(8, eastBankNorth);
+  add(8, eastBankSouth.slice(2));
+  add(7, channelMouthTrail);
+  pair(8, [eastBankNorth[0], [727, 216], inner(approach)]);
+  pair(8, [eastBankSouth[4], [1030, 851], oppositePoint(stable)], [westBankTrail[9], [490, 289], stable]);
+  return tracks;
 })();
 
-/* 把首尾相接的路段串成整条路再画：
-   一段段单独描边，接头处会各留一个圆头，看着像地上散着一堆木板。 */
-var ROAD_PATHS = (function () {
-  const key = (x, y) => Math.round(x) + ',' + Math.round(y);
-  const segs = ROADS.map(r => ({ a: [r[0], r[1]], b: [r[2], r[3]], used: false }));
-  const paths = [];
-  for (let i = 0; i < segs.length; i++) {
-    if (segs[i].used) continue;
-    segs[i].used = true;
-    const pts = [segs[i].a, segs[i].b];
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const s2 of segs) {
-        if (s2.used) continue;
-        const tail = pts[pts.length - 1], head = pts[0];
-        if (key(s2.a[0], s2.a[1]) === key(tail[0], tail[1])) { pts.push(s2.b); s2.used = true; grew = true; }
-        else if (key(s2.b[0], s2.b[1]) === key(tail[0], tail[1])) { pts.push(s2.a); s2.used = true; grew = true; }
-        else if (key(s2.a[0], s2.a[1]) === key(head[0], head[1])) { pts.unshift(s2.b); s2.used = true; grew = true; }
-        else if (key(s2.b[0], s2.b[1]) === key(head[0], head[1])) { pts.unshift(s2.a); s2.used = true; grew = true; }
-      }
-    }
-    paths.push(pts);
-  }
-  return paths;
-})();
+var ROADS = ARATHI_ROADS.flatMap(track => track.segments);
+var ROAD_PATHS = ARATHI_ROADS.map(track => track.line);
 
 /* ==========================================================
    水域几何
@@ -376,7 +399,10 @@ var ROAD_PATHS = (function () {
 
 function waterOutline(angle) {
   const inlet = Math.cos(angle - 0.67);
-  return wobble(angle, 0.7, 0.52) + 0.075 * Math.cos(2 * angle - 0.60) + 0.18 * inlet ** 10;
+  const bend = Math.sin(2 * angle) ** 2;
+  const coves = 0.12 * Math.cos(2 * angle - 1.35) - 0.044 * Math.cos(4 * angle - 0.25)
+    + 0.036 * Math.sin(7 * angle + 0.4);
+  return wobble(angle, 0.7, 0.52) + 0.075 * Math.cos(2 * angle - 0.60) + 0.13 * inlet ** 10 + bend * coves;
 }
 
 /* 归一化半径：1 对应外岸，岛由 islandK 单独判定。 */
@@ -386,15 +412,49 @@ function waterK(x, y) {
   return Math.hypot(dx, dy) / waterOutline(Math.atan2(dy, dx));
 }
 
+const FARM_CHANNEL_START = 1004, FARM_CHANNEL_END = 1488;
+const FARM_CHANNEL_BANK_GRADE = 0.53;
+
+function farmChannelAt(x) {
+  const t = Math.max(0, Math.min(1, (x - FARM_CHANNEL_START) / (FARM_CHANNEL_END - FARM_CHANNEL_START)));
+  const mouthBend = 82 * (1 - smoothElevation(t / 0.47));
+  const y = 652 + mouthBend + 131 * t ** 1.5 - 18 * Math.sin(2 * Math.PI * t) + 8 * Math.sin(Math.PI * t);
+  const half = 26 + 7 * Math.sin(Math.PI * t) + 15 * smoothElevation((t - 0.64) / 0.20);
+  const cap = Math.max(0, x - FARM_CHANNEL_END + 63) / 63;
+  return { y, half, cap };
+}
+
+function farmChannelK(x, y) {
+  if (x < FARM_CHANNEL_START || x > FARM_CHANNEL_END + 52 || y < 560 || y > 875) return Infinity;
+  const channel = farmChannelAt(x);
+  return Math.hypot((y - channel.y) / channel.half, channel.cap);
+}
+
 function waterShorePoint(x, y) {
+  if (farmChannelK(x, y) < 1) {
+    const channel = farmChannelAt(x);
+    const away = y < channel.y ? -1 : 1;
+    const distance = channel.half * Math.sqrt(1.27 ** 2 - channel.cap ** 2);
+    for (const side of [away, -away]) {
+      const bank = channel.y + side * distance;
+      if (!inRiver(x, bank) && arathiCanStand(x, bank) && !traceArathiGround(x, y, x, bank).block) {
+        return { x, y: bank };
+      }
+    }
+  }
   const k = waterK(x, y);
   const scale = k > 0 ? 1.08 / k : 1;
   return { x: WATER.cx + (x - WATER.cx) * scale, y: WATER.cy + (y - WATER.cy) * scale };
 }
+function islandOutline(angle) {
+  const headland = Math.max(0, Math.cos(2 * angle - 1.4));
+  return wobble(angle, 2.9, 0.42) + 0.125 * Math.sin(2 * angle) ** 2 * headland ** 3;
+}
+
 function islandK(x, y) {
   const dx = (x - WATER.cx) / WATER.ia;
   const dy = (y - WATER.cy) / WATER.ib;
-  return Math.hypot(dx, dy) / wobble(Math.atan2(dy, dx), 2.9, 0.42);
+  return Math.hypot(dx, dy) / islandOutline(Math.atan2(dy, dx));
 }
 function inIsland(x, y) { return islandK(x, y) <= 1; }
 
@@ -434,18 +494,31 @@ var BAYS = (function () {
 
 function onBridgeAt(x, y) {
   for (const b of BRIDGES) {
-    if (segDistTo(x, y, b.x1, b.y1, b.x2, b.y2) <= BRIDGE_HALF) return b;
+    if (x < Math.min(b.x1, b.x2) - b.half || x > Math.max(b.x1, b.x2) + b.half
+        || y < Math.min(b.y1, b.y2) - b.half || y > Math.max(b.y1, b.y2) + b.half) continue;
+    if (segDistTo(x, y, b.x1, b.y1, b.x2, b.y2) > b.half) continue;
+    if (b.channel) {
+      const t = bridgeProgress(b, x, y);
+      if (t < 0 || t > 1) continue;
+    }
+    return b;
   }
   return null;
+}
+
+function bridgeProgress(b, x, y) {
+  const dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+  return ((x - b.x1) * dx + (y - b.y1) * dy) / (dx * dx + dy * dy);
 }
 
 /* 桥头铺一小块干地（当成木栈台画）。
    水位是 wobble 抖出来的，桥头常常正好压在一个浅湾边上：从侧面过来差一步就下水，
    绕桥的整条路线会被判成「还得蹚水」然后作废，人只好硬游过去。
-   有了这块栈台，四座桥头都是干的，绕桥的判定才站得住。 */
+   两座湖心桥用这块栈台接岸，支流桥的河床直接从桥下通过。 */
 var BRIDGE_PAD = 44;
 function onBridgePad(x, y) {
   for (const b of BRIDGES) {
+    if (b.channel) continue;
     if (Math.hypot(x - b.x1, y - b.y1) <= BRIDGE_PAD) return true;
     if (Math.hypot(x - b.x2, y - b.y2) <= BRIDGE_PAD) return true;
   }
@@ -453,7 +526,7 @@ function onBridgePad(x, y) {
 }
 
 /* 这里是不是水面（桥面和岛不算） */
-function inRiver(x, y) {
+function inLakeWater(x, y) {
   if (Math.abs(x - WATER.cx) >= WATER.oa * WATER_OUTER_LIMIT
       || Math.abs(y - WATER.cy) >= WATER.ob * WATER_OUTER_LIMIT) return false;
   if (waterK(x, y) >= 1) return false;
@@ -462,11 +535,16 @@ function inRiver(x, y) {
   return !onBridgeAt(x, y);
 }
 
+function inRiver(x, y) {
+  return farmChannelK(x, y) < 1 ? !onBridgeAt(x, y) : inLakeWater(x, y);
+}
+
 const DEEP_WATER_DEPTH = 9;
 function riverDepth(x, y) {
   const outerBank = smoothElevation((1 - waterK(x, y)) / 0.20);
   const islandBank = smoothElevation((islandK(x, y) - 1) / 0.20);
-  return 1.5 + 15 * Math.min(outerBank, islandBank);
+  const channel = smoothElevation((1 - farmChannelK(x, y)) / 0.46);
+  return 1.5 + 15 * Math.max(channel, Math.min(outerBank, islandBank));
 }
 
 function deepWaterAt(x, y) {
@@ -501,24 +579,24 @@ function segCrossIsland(x1, y1, x2, y2) {
   return false;
 }
 
-// 敌占湖心时沿外岸走，绕行线连桥头的可通行区域也要避开。
+// 敌占湖心时避开两座登岛桥，沿外岸走支流桥。
 function segCrossLakeOrBridge(x1, y1, x2, y2) {
   const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / HG_CELL));
   for (let i = 0; i <= steps; i++) {
     const x = x1 + (x2 - x1) * i / steps, y = y1 + (y2 - y1) * i / steps;
-    if (waterK(x, y) < 1 || onBridgeAt(x, y)) return true;
+    const bridge = onBridgeAt(x, y);
+    if (waterK(x, y) < 1 || (bridge ? !bridge.channel : farmChannelK(x, y) < 1)) return true;
   }
   return false;
 }
 
-/* 从 (ux,uy) 去 (tx,ty)，走哪座桥：返回进桥点、出桥点、总绕行距离
-   两座桥都搭在湖心岛上，跨到对岸要连着走两座，所以单桥走不通时要试「两桥串联」 */
+/* 比较进桥点、出桥点和总绕行距离，过湖心时可以串联两座登岛桥。 */
 function bridgeRoute(ux, uy, tx, ty) {
   let best = null;
   const legs = [];
   for (const b of BRIDGES) {
-    const ramp = RAMPS.find(r => r.bridge && (r.y1 < WATER.cy) === (b.y1 < WATER.cy));
-    const cost = Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * ramp.cost1To2;
+    const ramp = b.channel ? null : RAMPS.find(r => r.bridge && (r.y1 < WATER.cy) === (b.y1 < WATER.cy));
+    const cost = Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * (ramp?.cost1To2 ?? 1);
     legs.push({ ax: b.x1, ay: b.y1, bx: b.x2, by: b.y2, cost });
     legs.push({ ax: b.x2, ay: b.y2, bx: b.x1, by: b.y1, cost });
   }
@@ -564,11 +642,15 @@ function terrainRimScale(angle, region) {
   return 1 + region.shoulder.reach * smoothElevation((facing - 0.60) / 0.40);
 }
 
+function terrainOutline(angle, region) {
+  const outline = region.bays ? islandOutline(angle) : wobble(angle, region.seed, region.amp);
+  return outline * terrainRimScale(angle, region);
+}
+
 function terrainK(x, y, t) {
   const dx = (x - t.cx) / t.ra;
   const dy = (y - t.cy) / t.rb;
-  const ang = Math.atan2(dy, dx);
-  return Math.hypot(dx, dy) / (wobble(ang, t.seed, t.amp) * terrainRimScale(ang, t));
+  return Math.hypot(dx, dy) / terrainOutline(Math.atan2(dy, dx), t);
 }
 
 /* 站在哪块特殊地形上；不在任何一块上就是平地 0 */
@@ -649,6 +731,21 @@ var WATER_LEVEL = LAKE_BANK_HEIGHT - layoutHeight(3);
 var BRIDGE_DECK = 4;
 const BRIDGE_DECK_TRANSITION = 64;
 
+const ARATHI_FOOTHILLS = [
+  [386, 101, 145, 116, 53], [617, 135, 178, 92, 51],
+  [1004, 144, 119, 126, 56], [1283, 112, 194, 118, 74],
+  [1428, 375, 145, 177, 77], [1395, 644, 102, 168, 37],
+  [1327, 691, 105, 123, 26], [154, 517, 115, 160, 46],
+].flatMap(([x, y, rx, ry, height]) => [[x, y, rx, ry, height], [...oppositePoint([x, y]), rx, ry, height]]);
+const buildingPads = [
+  [stableSite, ARATHI_BUILDINGS.st, 51, 82, -10],
+  [farmSite, ARATHI_BUILDINGS.farm, 50, 90, -9],
+  [BASES.p, ARATHI_BUILDINGS.p, 55, 139, 24],
+  [BASES.e, ARATHI_BUILDINGS.e, 55, 139, 24],
+].map(([site, building, core, edge, height]) => ({
+  x: site.x + building.x, y: site.y + building.z, core, edge, height,
+}));
+
 /* 盆地边缘的山脊向内过渡成可通行的低坡，与湖岸、据点和桥头留出距离。 */
 function basinRimHeight(x, y) {
   const nearNorth = y <= FIELD.h / 2;
@@ -659,7 +756,13 @@ function basinRimHeight(x, y) {
   const gap = 0.56 + 0.44 * smoothElevation(Math.abs(u - BASES.p.x) / 140);
   const ridge = smoothElevation(1 - v / slopeWidth) * crest * gap;
   const side = smoothElevation(1 - edge / 77) * (27 + 18 * Math.cos(v * 0.018 + u * 0.004));
-  return Math.max(ridge, side);
+  let foothill = 0;
+  for (const [cx, cy, rx, ry, height] of ARATHI_FOOTHILLS) {
+    if (Math.abs(x - cx) >= rx || Math.abs(y - cy) >= ry) continue;
+    const distance = Math.hypot((x - cx) / rx, (y - cy) / ry);
+    foothill += height * smoothElevation(1 - distance);
+  }
+  return Math.max(ridge, side) + foothill;
 }
 
 function landElevation(x, y) {
@@ -687,6 +790,11 @@ function landElevation(x, y) {
     const target = layoutHeight(ARATHI_REFERENCE_HEIGHTS[id]);
     if (target < BASIN_FLOOR) relief += (target - relief) * blend;
     else relief = Math.max(relief, BASIN_FLOOR + (target - BASIN_FLOOR) * blend);
+  }
+  for (const pad of buildingPads) {
+    const distance = Math.hypot(x - pad.x, y - pad.y);
+    if (distance >= pad.edge) continue;
+    relief += (pad.height - relief) * smoothElevation((pad.edge - distance) / (pad.edge - pad.core));
   }
   return relief;
 }
@@ -727,12 +835,21 @@ function buildElevationGrid() {
         const blend = smoothElevation((r.half - offset) / 9);
         elevation += (rampElevation(r, t) - elevation) * blend;
       }
-      if (inRiver(x, y)) {
+      const channel = farmChannelK(x, y);
+      if (channel < 1 || inLakeWater(x, y)) {
         elevation = WATER_LEVEL - riverDepth(x, y);
-      } else if (!inIsland(x, y) && !onBridgePad(x, y) && !onBridgeAt(x, y)) {
-        const shore = waterK(x, y);
-        if (shore >= 1 && shore < 1.1) {
-          elevation = WATER_LEVEL + (elevation - WATER_LEVEL) * smoothElevation((shore - 1) / 0.1);
+      } else {
+        // 两侧沙滩像外岸一样平滑接到水面，避免高程网格在上岸处形成窄陡坎。
+        const island = islandK(x, y);
+        const shore = island > 1 ? waterK(x, y) - 1 : 1 - island;
+        if (shore >= 0 && shore < 0.1 && (island > 1 || beachAt(x, y))
+            && !onBridgePad(x, y) && !onBridgeAt(x, y)) {
+          elevation = WATER_LEVEL + (elevation - WATER_LEVEL) * smoothElevation(shore / 0.1);
+        }
+        if (channel < 5) {
+          const bankDistance = (channel - 1) * farmChannelAt(x).half;
+          const bank = WATER_LEVEL + bankDistance * FARM_CHANNEL_BANK_GRADE;
+          elevation -= Math.max(0, elevation - bank) * smoothElevation((x - FARM_CHANNEL_START) / 44);
         }
       }
       values[j * (cols + 1) + i] = elevation;
@@ -756,6 +873,10 @@ function terrainElevationAt(x, y) {
 }
 
 function bridgeDeckAt(b, t) {
+  if (b.channel) {
+    const north = terrainElevationAt(b.x1, b.y1), south = terrainElevationAt(b.x2, b.y2);
+    return north + (south - north) * t + BRIDGE_DECK * Math.sin(Math.PI * t);
+  }
   const dx = b.x2 - b.x1, dy = b.y2 - b.y1;
   const endDistance = Math.min(t, 1 - t) * Math.hypot(dx, dy);
   // 木板两端逐步嵌入引桥，让桥板顶面和两端地面齐平。
@@ -764,14 +885,12 @@ function bridgeDeckAt(b, t) {
 }
 
 function surfaceElevationAt(x, y) {
-  // 两座主桥都沿南北轴，桥板只占桥段内的矩形；桥头的干岸仍取地面高度。
-  if (Math.abs(x - WATER.cx) <= BRIDGE_HALF) {
-    for (const b of BRIDGES) {
-      const t = (y - b.y1) / (b.y2 - b.y1);
-      if (t >= 0 && t <= 1) return Math.max(terrainElevationAt(x, y), bridgeDeckAt(b, t));
-    }
-  }
   const elevation = terrainElevationAt(x, y);
+  const bridge = onBridgeAt(x, y);
+  if (bridge) {
+    const t = bridgeProgress(bridge, x, y);
+    if (t >= 0 && t <= 1) return Math.max(elevation, bridgeDeckAt(bridge, t));
+  }
   return elevation < WATER_LEVEL && inRiver(x, y) ? WATER_LEVEL : elevation;
 }
 
@@ -802,11 +921,10 @@ function arathiSteepGround(x, y) {
   // The shoreline is a connection to the swim surface. Its submerged bank is
   // steeper in the height grid than the height the character actually walks.
   return !(terrainElevationAt(x, y) < WATER_LEVEL + 3 && heightAt(x, y) === 0
-    && waterK(x, y) < 1.06);
+    && (waterK(x, y) < 1.06 || farmChannelK(x, y) < 1.30));
 }
 
 function arathiGroundBlock(x, y, tx, ty, layer, nextLayer) {
-  if (deepWaterAt(tx, ty)) return 'deep-water';
   if (layer !== 'r' && nextLayer !== 'r' && layer !== nextLayer) {
     return nextLayer < layer ? 'drop' : 'cliff';
   }
@@ -826,7 +944,7 @@ function arathiGroundBlock(x, y, tx, ty, layer, nextLayer) {
   return arathiSteepGround(tx, ty) ? 'slope' : null;
 }
 
-function traceArathiGround(x, y, tx, ty, gatesClosed = false) {
+function traceArathiGround(x, y, tx, ty, gatesClosed = false, wadingOnly = false) {
   const dx = tx - x, dy = ty - y, length = Math.hypot(dx, dy);
   if (length === 0) return { x, y, block: null };
   let wallT = Infinity;
@@ -841,7 +959,7 @@ function traceArathiGround(x, y, tx, ty, gatesClosed = false) {
     const limit = Math.min(i / steps, wallStop);
     const nx = x + dx * limit, ny = y + dy * limit;
     const nextLayer = heightAt(nx, ny);
-    const block = arathiGroundBlock(px, py, nx, ny, layer, nextLayer);
+    const block = wadingOnly && deepWaterAt(nx, ny) ? 'deep-water' : arathiGroundBlock(px, py, nx, ny, layer, nextLayer);
     if (block) return { x: px, y: py, block, downhill: block === 'drop'
       || block === 'slope' && surfaceElevationAt(nx, ny) < surfaceElevationAt(px, py) };
     if (limit === wallStop) return { x: nx, y: ny, block: 'wall' };
@@ -851,7 +969,7 @@ function traceArathiGround(x, y, tx, ty, gatesClosed = false) {
 }
 
 function arathiCanStand(x, y) {
-  return !deepWaterAt(x, y) && !arathiSteepGround(x, y) && !arathiWallOnSegment(x, y, x, y);
+  return !arathiSteepGround(x, y) && !arathiWallOnSegment(x, y, x, y);
 }
 
 function arathiDropLanding(x, y, tx, ty) {
@@ -862,7 +980,6 @@ function arathiDropLanding(x, y, tx, ty) {
   let lower = null;
   for (let i = 1; i <= steps; i++) {
     const nx = x + dx * i / steps, ny = y + dy * i / steps;
-    if (deepWaterAt(nx, ny)) return null;
     const next = heightAt(nx, ny);
     if (next === 'r' || next > layer || (lower !== null && next !== lower)) return null;
     if (next === layer) continue;
@@ -921,7 +1038,9 @@ const ArathiMap = (() => {
   const samplePoint = read => (x, y) => read(toLayout(x), toLayout(y));
   const sampleSegment = read => (x, y, tx, ty) => read(toLayout(x), toLayout(y), toLayout(tx), toLayout(ty));
 
-  const bridges = new Map(BRIDGES.map(bridge => [bridge, worldSegment(bridge)]));
+  const bridges = new Map(BRIDGES.map(bridge => [bridge, {
+    ...worldSegment(bridge), half: toWorld(bridge.half), channel: !!bridge.channel,
+  }]));
   // 保持坡道对象身份，寻路需要比较当前坡道与上一段坡道。
   const ramps = new Map(RAMPS.map(ramp => [ramp, {
     ...ramp, ...worldSegment(ramp), half: toWorld(ramp.half), length: toWorld(ramp.length),
@@ -933,22 +1052,24 @@ const ArathiMap = (() => {
         const x = sx * (halfX + 5), y = sy * (halfY + 5);
         return { x: centerX + x * cos + y * sin, y: centerY - x * sin + y * cos };
       }))),
-    ...ROAD_PATHS.flatMap(path => path.map(([x, y]) => ({ x, y }))),
+    ...ARATHI_ROADS.flatMap(track => track.points.map(([x, y]) => ({ x, y }))),
     ...RAMPS.flatMap(ramp => [rampEnd(ramp, ramp.z1), rampEnd(ramp, ramp.z2)]),
   ].filter(point => arathiCanStand(point.x, point.y)).map(worldPoint);
   const shoreTrail = [
-    ...eastBankTrail,
-    ...eastBankTrail.slice(1, -1).map(([x, y]) => [FIELD.w - x, FIELD.h - y]),
+    ...eastBankNorth,
+    ...eastBankSouth,
+    ...channelMouthTrail.slice(1),
+    ...westBankTrail.slice(1, -1),
   ].map(([x, y]) => worldPoint({ x, y }));
   const islandShallows = Array.from({ length: 24 }, (_, i) => {
     const angle = i * Math.PI / 12;
-    const radius = wobble(angle, 2.9, 0.42) * 1.045;
+    const radius = islandOutline(angle) * 1.045;
     return { x: WATER.cx + Math.cos(angle) * WATER.ia * radius,
       y: WATER.cy + Math.sin(angle) * WATER.ib * radius };
   }).filter(point => inRiver(point.x, point.y) && arathiCanStand(point.x, point.y)).map(worldPoint);
 
-  const trace = (x, y, tx, ty, gatesClosed) =>
-    traceArathiGround(toLayout(x), toLayout(y), toLayout(tx), toLayout(ty), gatesClosed);
+  const trace = (x, y, tx, ty, gatesClosed, wadingOnly) =>
+    traceArathiGround(toLayout(x), toLayout(y), toLayout(tx), toLayout(ty), gatesClosed, wadingOnly);
   const findDrop = sampleSegment(arathiDropLanding);
   const readBridgeRoute = sampleSegment(bridgeRoute);
   return {
@@ -964,6 +1085,8 @@ const ArathiMap = (() => {
       };
     }),
     bases: { p: worldSite(BASES.p), e: worldSite(BASES.e) },
+    startGates: Object.fromEntries(Object.entries(ARATHI_START_GATES).map(([side, { x, y }]) =>
+      [side, worldPoint({ x, y })])),
     graveyards: Object.fromEntries(Object.entries(ARATHI_GRAVEYARDS).map(([id, site]) => [
       id, worldPoint({ ...site, serviceId: 'arathi-grave-' + id }),
     ])),
@@ -983,6 +1106,8 @@ const ArathiMap = (() => {
     blobIdAt: samplePoint(blobIdAt),
     inWater: samplePoint(inRiver),
     deepWaterAt: samplePoint(deepWaterAt),
+    waterDepthAt: samplePoint((x, y) => inRiver(x, y)
+      ? toWorld(Math.max(0, WATER_LEVEL - terrainElevationAt(x, y))) : 0),
     inIsland: samplePoint(inIsland),
     beachAt: samplePoint(beachAt),
     shorePoint: samplePoint((x, y) => worldPoint(waterShorePoint(x, y))),
@@ -1004,7 +1129,7 @@ const ArathiMap = (() => {
         toLayout(tx), toLayout(ty), toLayout(targetElevation));
     },
     canStand: samplePoint(arathiCanStand),
-    clearSegment: (a, b) => !trace(a.x, a.y, b.x, b.y).block,
+    clearSegment: (a, b, { wadingOnly } = {}) => !trace(a.x, a.y, b.x, b.y, false, wadingOnly).block,
     traceGround: (x, y, tx, ty, gatesClosed) => worldPoint(trace(x, y, tx, ty, gatesClosed)),
     dropLanding(x, y, tx, ty) {
       const landing = findDrop(x, y, tx, ty);

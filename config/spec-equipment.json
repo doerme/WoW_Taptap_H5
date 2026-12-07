@@ -461,5 +461,141 @@
         "mainHand": "spec-preservation-mainHand"
       }
     }
+  ],
+  "udk": [
+    {
+      "id": "starter",
+      "name": "腐风死骑铠",
+      "slots": {
+        "head": "spec-udk-head",
+        "shoulder": "spec-udk-shoulder",
+        "chest": "spec-udk-chest",
+        "legs": "spec-udk-legs",
+        "hands": "spec-udk-hands",
+        "back": "spec-udk-back",
+        "mainHand": "spec-udk-mainHand"
+      }
+    }
+  ],
+  "fwar": [
+    {
+      "id": "starter",
+      "name": "狂斧斗装",
+      "slots": {
+        "head": "spec-fwar-head",
+        "shoulder": "spec-fwar-shoulder",
+        "chest": "spec-fwar-chest",
+        "legs": "spec-fwar-legs",
+        "hands": "spec-fwar-hands",
+        "back": "spec-fwar-back",
+        "mainHand": "spec-fwar-mainHand"
+      }
+    }
+  ],
+  "ppal": [
+    {
+      "id": "starter",
+      "name": "圣垒守装",
+      "slots": {
+        "head": "spec-ppal-head",
+        "shoulder": "spec-ppal-shoulder",
+        "chest": "spec-ppal-chest",
+        "legs": "spec-ppal-legs",
+        "hands": "spec-ppal-hands",
+        "back": "spec-ppal-back",
+        "mainHand": "spec-ppal-mainHand",
+        "offHand": "spec-ppal-offHand"
+      }
+    }
+  ],
+  "outlaw": [
+    {
+      "id": "starter",
+      "name": "浪客短装",
+      "slots": {
+        "head": "spec-outlaw-head",
+        "shoulder": "spec-outlaw-shoulder",
+        "chest": "spec-outlaw-chest",
+        "legs": "spec-outlaw-legs",
+        "hands": "spec-outlaw-hands",
+        "back": "spec-outlaw-back",
+        "mainHand": "spec-outlaw-mainHand"
+      }
+    }
+  ],
+  "hpriest": [
+    {
+      "id": "starter",
+      "name": "圣歌礼服",
+      "slots": {
+        "head": "spec-hpriest-head",
+        "shoulder": "spec-hpriest-shoulder",
+        "chest": "spec-hpriest-chest",
+        "legs": "spec-hpriest-legs",
+        "hands": "spec-hpriest-hands",
+        "back": "spec-hpriest-back",
+        "mainHand": "spec-hpriest-mainHand"
+      }
+    }
+  ],
+  "amage": [
+    {
+      "id": "starter",
+      "name": "奥能法衣",
+      "slots": {
+        "head": "spec-amage-head",
+        "shoulder": "spec-amage-shoulder",
+        "chest": "spec-amage-chest",
+        "legs": "spec-amage-legs",
+        "hands": "spec-amage-hands",
+        "back": "spec-amage-back",
+        "mainHand": "spec-amage-mainHand"
+      }
+    }
+  ],
+  "demwarlock": [
+    {
+      "id": "starter",
+      "name": "军团咒铠",
+      "slots": {
+        "head": "spec-demwarlock-head",
+        "shoulder": "spec-demwarlock-shoulder",
+        "chest": "spec-demwarlock-chest",
+        "legs": "spec-demwarlock-legs",
+        "hands": "spec-demwarlock-hands",
+        "back": "spec-demwarlock-back",
+        "mainHand": "spec-demwarlock-mainHand"
+      }
+    }
+  ],
+  "bmonk": [
+    {
+      "id": "starter",
+      "name": "醉雾酒装",
+      "slots": {
+        "head": "spec-bmonk-head",
+        "shoulder": "spec-bmonk-shoulder",
+        "chest": "spec-bmonk-chest",
+        "legs": "spec-bmonk-legs",
+        "hands": "spec-bmonk-hands",
+        "back": "spec-bmonk-back",
+        "mainHand": "spec-bmonk-mainHand"
+      }
+    }
+  ],
+  "augvoker": [
+    {
+      "id": "starter",
+      "name": "辉映龙铠",
+      "slots": {
+        "head": "spec-augvoker-head",
+        "shoulder": "spec-augvoker-shoulder",
+        "chest": "spec-augvoker-chest",
+        "legs": "spec-augvoker-legs",
+        "hands": "spec-augvoker-hands",
+        "back": "spec-augvoker-back",
+        "mainHand": "spec-augvoker-mainHand"
+      }
+    }
   ]
 }

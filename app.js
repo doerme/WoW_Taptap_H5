@@ -8,17 +8,22 @@ var mode;
 var Sim;
 var selection = 0;
 var arathiMode;
+var readBattleSave;
+var assignBattleModelGenders;
+var hasPreviousBattle = false;
+var initialGameStarting = false;
 var loadBattlefields = {
   arathi: () => Promise.resolve(arathiMode),
   canyon: () => import('./js/canyon-mode.js').then(module => module.canyonMode),
   frostpass: () => import('./js/frostpass-mode.js').then(module => module.frostpassMode),
+  duel: () => import('./js/duel-mode.js').then(module => module.duelMode),
 };
 var DEFAULT_TEAM_NAMES = { p: '联盟', e: '部落' };
 var restartTimer = 0;
 var DEFAULT_COMP = { melee: 7, ranged: 5, scout: 3 };
 
 var run = null;
-var phase = 'prep';      // prep | fight | over
+var phase = 'boot';      // boot | prep | fight | over
 var PREP_SECONDS = 60;
 var prepDeadline = 0;
 var battleEntry = null;
@@ -34,6 +39,8 @@ var squadIcons = new Map();
 var raidFrameSig = '';
 var raidSelected = new Set();
 var raidMenuState = null;
+var trainingCommandState;
+var touchPlay;
 var RAID_VERBS = [
   { v: 'assault', label: '突击' }, { v: 'defend', label: '防守' },
   { v: 'steal', label: '偷点' }, { v: 'support', label: '支援' },
@@ -58,27 +65,27 @@ var RAID_CLASS_COLORS = {
   evoker: '#33937F', devastation: '#33937F', preservation: '#33937F',
 };
 var characterControls;
+var training;
+var trainingReturn;
 
 function $(id) { return document.getElementById(id); }
 function teamNames() { return mode.teamNames || DEFAULT_TEAM_NAMES; }
 function rosterUnits() { return Sim.units.filter(unit => !unit.npc); }
+function canEnterBattle() { return hasPreviousBattle || training?.allComplete === true || training?.skipped === true; }
 
 /* ---------------- 存档 ---------------- */
 function saveRun(wave = run.wave) {
   try {
     localStorage.setItem(mode.saveKey, JSON.stringify({
       wave, comp: run.comp, fair: run.fair, lineup: run.lineup, mode: run.mode,
-      rulesProfile: run.rulesProfile,
     }));
   } catch (e) { /* 无痕模式忽略 */ }
 }
 function loadRun() {
   try {
     const { saveKey, size } = mode;
-    const s = localStorage.getItem(saveKey);
-    if (!s) return null;
-    const d = JSON.parse(s);
-    if (!d || !Number.isFinite(d.wave) || d.wave < 1) return null;
+    const d = readBattleSave(saveKey);
+    if (!d) return null;
     const lineup = Array.isArray(d.lineup)
       ? d.lineup.map(k => Object.hasOwn(LEGACY_CLASS, k) ? LEGACY_CLASS[k] : k)
       : [];
@@ -88,7 +95,6 @@ function loadRun() {
       comp: Object.assign({}, DEFAULT_COMP),
       fair: d.fair === undefined ? true : !!d.fair,
       mode: d.mode === 'random' ? 'random' : 'rated',
-      rulesProfile: d.rulesProfile,
       // 老存档里若还留着旧模型（paladin/rogue/dk），映射到当前专精，
       // 否则它们会绕过 CLASS_ORDER 混进赛场。
       lineup: lineup.length === size && lineup.every(playableClass)
@@ -98,6 +104,7 @@ function loadRun() {
   } catch (e) { return null; }
 }
 async function selectBattlefield(key) {
+  if (!canEnterBattle() || training?.active) return;
   const request = ++selection;
   const requested = key === 'frostpass-classic' ? 'frostpass' : key;
   const id = Object.hasOwn(loadBattlefields, requested) ? requested : 'arathi';
@@ -138,25 +145,25 @@ async function selectBattlefield(key) {
   closeLineup();
   $('result').classList.add('hidden');
   newRun(loadRun());
+  $('btn-music').disabled = false;
 }
 
 function generateLineup(kind) {
-  return lineupForMode(kind, null, mode.size, mode.ratedCounts);
+  return lineupForMode(kind, null, mode.size, mode.ratedCounts, mode.id);
 }
 
 /* ---------------- 开局 ---------------- */
 function newRun(fromSave) {
   const s = fromSave || null;
   // 阵容模式：评级阵容（配比合理）/ 完全随机（对手每个位置各抽各的）
-  const mode = s && s.mode === 'random' ? 'random' : 'rated';
+  const lineupMode = s && s.mode === 'random' ? 'random' : 'rated';
   run = {
     wave: s ? s.wave : 1,
     comp: Object.assign({}, DEFAULT_COMP),
     /* 没配过队伍就按当前模式给一套：评级模式给评级阵容，随机模式随机抽。
        之后玩家自己在「配置职业」里改什么就是什么，只有对手每战重抽。 */
-    lineup: s && s.lineup ? s.lineup.slice() : generateLineup(mode),
-    mode: mode,
-    rulesProfile: s?.rulesProfile === 'wotlk' ? 'wotlk' : 'standard',
+    lineup: s && s.lineup ? s.lineup.slice() : generateLineup(lineupMode),
+    mode: lineupMode,
     foeLineup: null,
     // 公平模式：双方数值完全对等，只比阵容和打法（默认开）
     fair: s && s.fair !== undefined ? !!s.fair : true,
@@ -166,6 +173,8 @@ function newRun(fromSave) {
 
 /* ---------------- 开战 ---------------- */
 function startBattle() {
+  if (!canEnterBattle() || training?.active) return;
+  closeBattleInfo();
   clearBattleEntry();
   characterControls?.release();
   $('result').classList.add('hidden');
@@ -176,12 +185,12 @@ function startBattle() {
   const pBuff = { hp: 1, atk: 1, spd: 1, cap: 1, respawn: 1, head: 0 };
   const eBuff = fair ? { hp: 1, atk: 1, spd: 1 } : enemyBuff(run.wave);
 
-  Sim = mode.createSimulation(run.rulesProfile);
+  Sim = mode.createSimulation();
   Sim.reset({
     wave: run.wave,
     headP: 0,
-    respawnEvery: Sim.referenceRespawn ?? RESPAWN_WAVE,
-    commanderMode: 2,          // AI 指挥官（老兵）：双边开战 —— 我方与敌方各一名
+    respawnEvery: mode.fixedRulesProfile ? Sim.defaultRespawn : 10,
+    commanderMode: mode.commanderMode ?? 2,   // AI 指挥官（老兵）：双边开战；决斗 1v1 自关
   });
   Sim.capMul = { p: 1, e: 1 };
 
@@ -199,10 +208,10 @@ function startBattle() {
   battleSeatUnit = Sim.add('p', seat.role, seat.trait, pBuff, seat.cls);
   battleSeatUnit.pendingEntry = true;
   for (const u of makeSquad(null, null, run.foeLineup, size)) Sim.add('e', u.role, u.trait, eBuff, u.cls);
+  assignBattleModelGenders(Sim.units, Sim.t);
   Sim.interleave();
 
   phase = 'prep';
-  $('rules-profile').value = run.rulesProfile;
   Engine.speed = 1;
   resetRestartButton();
   saveRun();
@@ -221,6 +230,7 @@ function openBattleEntry(seat, buffs) {
   battleEntry = { seat, buffs };
   $('entry-title').textContent = '备战';
   $('entry-watch').textContent = '开始观战';
+  $('entry-training').hidden = false;
   $('entry-spec').value = '';
   refreshEntryChoice();
   const clock = $('prep-clock');
@@ -233,15 +243,59 @@ function openBattleEntry(seat, buffs) {
   prepDeadline = performance.now() + PREP_SECONDS * 1000;
 }
 
+/* ---------------- 独立训练 ---------------- */
+function openTraining(event) {
+  if (!Sim || training.active || window.FXDEMO || phase === 'over' || !$('lineup-modal').classList.contains('hidden')) return;
+  ++selection;
+  $('battlefield').value = battlefield;
+  closeBattleInfo();
+  closeRaidMenu();
+  trainingReturn = {
+    openedAt: performance.now(), prepVisible: !$('prep').hidden,
+    entryPoint: V3.entryPoint, invoker: event.currentTarget, orderLineMode: V3.orderLineMode,
+  };
+  characterControls.clearInput();
+  V3.battleCamera.clearInput();
+  V3.setEntryMarker(null);
+  $('prep').hidden = true;
+  battleWrap.setAttribute('data-training', '');
+  const exitLabel = phase === 'prep' && trainingReturn.prepVisible ? '返回备战' : undefined;
+  training.open({ exitLabel });
+}
+
+function closeTraining() {
+  const previous = trainingReturn;
+  if (!previous) {
+    if (training.active && training.required && training.canExit) void startInitialGame();
+    return;
+  }
+  trainingReturn = null;
+  training.close();
+  battleWrap.removeAttribute('data-training');
+  V3.showBattle(mode, Sim);
+  V3.overview();
+  V3.orderLineMode = previous.orderLineMode;
+  V3.setEntryMarker(previous.entryPoint ?? null);
+  $('prep').hidden = !previous.prepVisible;
+  characterControls.refresh(true);
+  refreshFollowState();
+  (previous.invoker.getClientRects().length ? previous.invoker : $('stage3d')).focus({ preventScroll: true });
+  const now = performance.now();
+  if (phase === 'prep') prepDeadline += now - previous.openedAt;
+  Engine.last = now;
+}
+
 function clearBattleEntry() {
   if (!battleEntry) return;
   battleEntry = null;
   $('prep').hidden = true;
+  $('entry-training').hidden = true;
   window.V3?.setEntryMarker(null);
 }
 
 function beginFight() {
   phase = 'fight';
+  $('entry-training').hidden = true;
   Sim.openStartGates?.();
   Engine.setSpeed(1);
 }
@@ -252,6 +306,7 @@ function finishPrep() {
     finishBattleEntry();
     return;
   }
+  if (document.activeElement === $('entry-training')) $('entry-join').focus({ preventScroll: true });
   beginFight();
   $('entry-title').textContent = '以身入局';
   $('prep-countdown').hidden = true;
@@ -277,7 +332,10 @@ function finishBattleEntry(spec) {
     unit = null;   // raidFor 的 sig 会因单位列表变化自动重排小队
   }
   if (unit) unit.pendingEntry = false;
-  if (!unit) unit = Sim.add('p', CLASSES[cls].role, seat.trait, buffs, cls);
+  if (!unit) {
+    unit = Sim.add('p', CLASSES[cls].role, seat.trait, buffs, cls);
+    unit.modelGender = battleSeatUnit?.modelGender;
+  }
   battleSeatUnit = null;
   if (spec) unit.cd = 0;
   Sim.interleave();
@@ -307,6 +365,9 @@ function bindBattleEntry() {
   spec.insertAdjacentHTML('beforeend', groupedSpecOptions());
   spec.addEventListener('change', refreshEntryChoice);
   $('entry-watch').addEventListener('click', () => finishBattleEntry());
+  $('entry-training').addEventListener('click', event => {
+    if (phase === 'prep' && battleEntry) openTraining(event);
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (playableClass(spec.value)) finishBattleEntry(spec.value);
@@ -394,6 +455,14 @@ function fxDemoTick() {
 }
 
 /* ---------------- 主循环 ---------------- */
+function stepSimulation(sim, seconds) {
+  for (let i = 0; seconds > 0.0001 && i < 12; i++) {
+    const dt = Math.min(seconds, 1 / 60);
+    sim.step(dt);
+    seconds -= dt;
+  }
+}
+
 Engine.start = function () {
   if (this.raf) return;
   this.last = performance.now();
@@ -401,31 +470,41 @@ Engine.start = function () {
     this.raf = requestAnimationFrame(tick);
     const raw = Math.max(0, Math.min(0.06, (ts - this.last) / 1000));
     this.last = ts;
+    this.uiT += raw * 1000;
+    const refreshUi = this.uiT > 110;
+    if (refreshUi) this.uiT = 0;
+
+    if (training?.active) {
+      training.render(ts, raw, stepSimulation);
+      characterControls?.refresh();
+      if (refreshUi && training.commanderExercise) {
+        refreshDelegateToggle();
+        refreshCommander();
+      }
+      return;
+    }
+    if (!Sim) return;
 
     if (window.FXDEMO) fxDemoTick();
     if (phase === 'prep') tickPrep();
     else if (phase === 'fight' && this.speed > 0) {
-      let remain = raw * this.speed;
-      let guard = 0;
-      while (remain > 0.0001 && guard++ < 12) {
-        const d = Math.min(remain, 1 / 60);
-        Sim.step(d);
-        remain -= d;
-      }
+      stepSimulation(Sim, raw * this.speed);
       if (Sim.over) onEnd();
     }
 
     characterControls?.updateEntryRespawn();
-    if (window.V3) V3.render(ts, raw, Sim, mode);
+    if (window.V3) V3.render(ts, raw, Sim, mode, {
+      allowIdleFollow: phase === 'fight' && this.speed > 0 && $('prep').hidden,
+    });
     characterControls?.refresh();
-    this.uiT += raw * 1000;
-    if (this.uiT > 110) { this.uiT = 0; refreshTop(); refreshSide(); }
+    if (refreshUi) { refreshTop(); refreshSide(); }
   };
   this.raf = requestAnimationFrame(tick);
 };
 
 /* ---------------- 结算 ---------------- */
 function onEnd() {
+  closeBattleInfo();
   phase = 'over';
   clearBattleEntry();
   characterControls?.release();
@@ -594,7 +673,7 @@ function mountSquadRows(container, units) {
 }
 
 function buildSquadList() {
-  renderedSquadSide = battleWrap.hasAttribute('data-chase') ? 'p' : squadSide;
+  renderedSquadSide = visibleSquadSide();
   const squad = $('squad');
   const focused = squad.contains(document.activeElement) ? document.activeElement.dataset.unitId : null;
   const units = rosterUnits().filter(u => u.side === renderedSquadSide);
@@ -612,6 +691,10 @@ function buildSquadList() {
   }
 }
 
+function visibleSquadSide() {
+  return battleWrap.hasAttribute('data-chase') && !$('battle-info').open ? 'p' : squadSide;
+}
+
 function refreshSquadSelection(id) {
   for (const { unit, button } of [...squadRows, ...supportRows]) {
     button.setAttribute('aria-pressed', String(unit.id === id));
@@ -622,15 +705,19 @@ function refreshFollowState() {
   const id = window.V3?.followedUnitId ?? null;
   const isChaseView = window.V3?.isChaseView ?? false;
   battleWrap.toggleAttribute('data-chase', isChaseView);
-  $('squad-heading').textContent = isChaseView ? '我方部队' : '部队名单';
-  if (renderedSquadSide !== (isChaseView ? 'p' : squadSide)) buildSquadList();
+  if (training?.active) return;
+  $('squad-heading').textContent = isChaseView && !$('battle-info').open ? '我方部队' : '部队名单';
+  if (renderedSquadSide !== visibleSquadSide()) buildSquadList();
   refreshSquadSelection(id);
   const release = $('camera-release');
   const perspective = $('camera-perspective');
   const restoreFocus = id === null && (document.activeElement === release || document.activeElement === perspective);
   release.hidden = perspective.hidden = id === null;
   perspective.setAttribute('aria-pressed', String(isChaseView));
-  $('camera-pan').hidden = !window.V3 || Boolean(window.FXDEMO) || isChaseView;
+  const hideCameraPan = !window.V3 || Boolean(window.FXDEMO) || isChaseView;
+  $('camera-pan').hidden = hideCameraPan;
+  $('camera-rotate').hidden = hideCameraPan || !touchPlay?.matches;
+  $('camera-auto-status').hidden = !window.V3?.battleCamera.isAutoFollowView;
   $('orbit-viewhint').hidden = isChaseView;
   $('chase-viewhint').hidden = !isChaseView;
   if (id !== null) perspective.disabled = Sim.unitById(id)?.dead !== false;
@@ -669,9 +756,50 @@ function refreshSquad() {
 /* ---------------- 团队框架：8 小队 · 拖放编队 · 右键下令 ----------------
    框架只管「谁跟谁一队」和「给谁下命令」，不打乱单位 AI 的战斗打法。
    15 人全在 1–8 队里；没被玩家下令的队由 AI 调度器自由发挥，编队 = 玩家指挥的基本单位。 */
-function raidTargets() {
-  if (Sim.commandTargets) return Sim.commandTargets() || [];
-  return (Sim.nodes || []).map((n, i) => ({ id: i, name: n.name, num: true }));
+function commandSimulation() {
+  return training?.active ? training.commanderExercise?.sim : Sim;
+}
+
+function commandInputSimulation() {
+  return training?.active && !training.canOperate ? null : commandSimulation();
+}
+
+function recordTrainingCommand(sim, action) {
+  const exercise = training?.commanderExercise;
+  if (exercise?.sim === sim) exercise.commander.record(exercise, action);
+}
+
+function showTrainingCommands(visible) {
+  closeRaidMenu();
+  const panels = [$('player-command-panel'), $('raid-panel'), $('commander-panel')];
+  const input = $('pc-input'), raidBody = $('raid-body'), toggle = $('raid-toggle');
+  if (visible) {
+    trainingCommandState = { draft: input.value, collapsed: raidBody.hidden, selected: raidSelected };
+    input.value = training.commanderExercise.step?.prompt ?? '';
+    raidBody.hidden = false;
+    raidSelected = new Set();
+    const host = $('training-command-panels');
+    host.append(panels[2], panels[0], panels[1]);
+    host.scrollTop = 0;
+  } else {
+    const state = trainingCommandState;
+    if (!state) return;
+    $('battle-sidebar').prepend(...panels);
+    input.value = state.draft;
+    raidBody.hidden = state.collapsed;
+    raidSelected = state.selected;
+    trainingCommandState = null;
+  }
+  toggle.textContent = raidBody.hidden ? '展开' : '收起';
+  const sim = visible ? commandSimulation() : Sim;
+  refreshPlayerCommandPanel(sim);
+  refreshCommander(sim);
+  buildRaidFrame(true, sim);
+}
+
+function raidTargets(sim) {
+  if (sim.commandTargets) return sim.commandTargets() || [];
+  return (sim.nodes || []).map((n, i) => ({ id: i, name: n.name, num: true }));
 }
 function raidNodeValue(t) {
   return typeof t.id === 'number' ? t.id : String(t.id);
@@ -682,9 +810,9 @@ function raidRgba(hex, alpha) {
   const n = parseInt(full, 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
 }
-function raidSlotHtml(id) {
+function raidSlotHtml(sim, id) {
   if (id == null) return '<div class="raid-slot empty" title="空位（把人拖进来）">·</div>';
-  const u = Sim.unitById(id);
+  const u = sim.unitById(id);
   if (!u) return '<div class="raid-slot empty">·</div>';
   const nm = (CLASSES[u.cls] || {}).name || u.cls;
   const label = nm.slice(0, 2);
@@ -693,42 +821,42 @@ function raidSlotHtml(id) {
   const style = 'background:linear-gradient(180deg,' + raidRgba(color, 0.62) + ','
     + raidRgba(color, 0.30) + ');border-color:' + raidRgba(color, 0.85)
     + ';color:#fff;text-shadow:0 1px 2px #000;';
-  const solo = Sim.raidUnitOrderOf && Sim.raidUnitOrderOf('p', id);
-  return '<div class="raid-slot' + (u.dead ? ' dead' : '') + (solo ? ' solo' : '') + '"'
-    + ' draggable="true" data-id="' + id + '"'
+  const solo = sim.raidUnitOrderOf && sim.raidUnitOrderOf('p', id);
+  return '<button type="button" class="raid-slot' + (u.dead ? ' dead' : '') + (solo ? ' solo' : '') + '"'
+    + ' draggable="true" data-id="' + id + '" aria-label="' + nm + '"'
     + ' style="' + style + '"'
     + ' title="' + nm + '（' + ((TRAITS[u.trait] || {}).name || u.trait) + '）'
     + (u.pendingEntry ? ' ｜ 待入场（备战结束接管）' : '')
-    + (solo ? ' ｜ 单独指令：' + Sim.verbText(solo.verb) + ((Sim.commandTargetOf(solo.node) || {}).name || '') : '') + '">'
+    + (solo ? ' ｜ 单独指令：' + sim.verbText(solo.verb) + ((sim.commandTargetOf(solo.node) || {}).name || '') : '') + '">'
     + '<span class="cl">' + label + '</span>'
     + (u.pendingEntry ? '<span class="solo">待</span>' : '')
     + (solo ? '<span class="solo">单</span>' : '')
-    + '<span class="hp"><i></i></span></div>';
+    + '<span class="hp"><i></i></span></button>';
 }
-function buildRaidFrame(force) {
+function buildRaidFrame(force, sim = commandSimulation()) {
   const host = $('raid-grid');
-  if (!host || !Sim || !Sim.raidFor) return;
-  const st = Sim.raidFor('p');
-  const orderSig = Sim.raidOrders.p.map(o => o && Sim.t < o.until ? o.verb + '@' + o.node : '').join('|');
-  const soloSig = Object.keys(Sim.raidUnitOrders.p).map(id =>
-    id + ':' + Sim.raidUnitOrders.p[id].orderId).join(',');
-  const pendingSig = Sim.units.filter(u => u.side === 'p' && u.pendingEntry).map(u => u.id).join(',');
+  if (!host || !sim?.raidFor) return;
+  const st = sim.raidFor('p');
+  const orderSig = sim.raidOrders.p.map(o => o && sim.t < o.until ? o.verb + '@' + o.node : '').join('|');
+  const soloSig = Object.keys(sim.raidUnitOrders.p).map(id =>
+    id + ':' + sim.raidUnitOrders.p[id].orderId).join(',');
+  const pendingSig = sim.units.filter(u => u.side === 'p' && u.pendingEntry).map(u => u.id).join(',');
   const sig = JSON.stringify(st.squads) + '|' + orderSig + '|' + soloSig + '|' + pendingSig;
   if (force || sig !== raidFrameSig) {
     raidFrameSig = sig;
     host.innerHTML = st.squads.map((ids, g) => {
-      const order = Sim.raidOrderOf('p', g);
-      const badge = order ? Sim.verbText(order.verb) + ((Sim.commandTargetOf(order.node) || {}).name || '') : '';
-      const slots = Array.from({ length: 5 }, (_, i) => raidSlotHtml(ids[i])).join('');
+      const order = sim.raidOrderOf('p', g);
+      const badge = order ? sim.verbText(order.verb) + ((sim.commandTargetOf(order.node) || {}).name || '') : '';
+      const slots = Array.from({ length: 5 }, (_, i) => raidSlotHtml(sim, ids[i])).join('');
       return '<div class="raid-grp' + (order ? ' has-order' : '') + '" data-g="' + g + '">'
-        + '<div class="raid-gh" data-g="' + g + '"><b>' + (g + 1) + '队</b>'
-        + '<span class="ord" title="' + badge + '">' + badge + '</span></div>'
+        + '<button type="button" class="raid-gh" data-g="' + g + '"><b>' + (g + 1) + '队</b>'
+        + '<span class="ord" title="' + badge + '">' + badge + '</span></button>'
         + '<div class="raid-slots">' + slots + '</div></div>';
     }).join('');
   }
   /* 每帧只改血条与选中态，不重建 DOM —— 拖拽中节点不会被换掉 */
   for (const el of host.querySelectorAll('.raid-slot[data-id]')) {
-    const u = Sim.unitById(Number(el.dataset.id));
+    const u = sim.unitById(Number(el.dataset.id));
     if (!u) continue;
     const pct = Math.max(0, Math.min(100, Math.round(u.hp / u.maxHp * 100)));
     const bar = el.querySelector('.hp i');
@@ -738,18 +866,17 @@ function buildRaidFrame(force) {
     }
     el.classList.toggle('selected', raidSelected.has(u.id));
     el.classList.toggle('dead', !!u.dead);
-    el.title = ((CLASSES[u.cls] || {}).name || u.cls) + ' · ' + pct + '% · ' + Sim.taskText(u)
-      + '（右键单人指挥）';
+    el.title = ((CLASSES[u.cls] || {}).name || u.cls) + ' · ' + pct + '% · ' + sim.taskText(u);
   }
   /* 团队框架任何时候可用（包括托管中）：玩家命令优先生效，AI 兜底 */
 }
-function showRaidResult(res) {
+function showRaidResult(sim, res) {
   if (!res || !res.message) return;
   const feed = $('pc-feed');
   if (!feed) return;
   const line = document.createElement('div');
   line.className = res.ok ? 'ack' : 'bad';
-  line.textContent = Math.floor(Sim.t) + 's · ' + res.message;
+  line.textContent = Math.floor(sim.t) + 's · ' + res.message;
   feed.insertBefore(line, feed.firstChild);
   while (feed.children.length > 4) feed.removeChild(feed.lastChild);
   feed.dataset.sig = '';
@@ -759,30 +886,39 @@ function openRaidMenu(ev, state, step) {
   if (!menu) return;
   raidMenuState = state;
   state.step = step || 'verb';
-  const head = state.kind === 'squad' ? (state.g + 1) + '队' : (state.id ? ((CLASSES[Sim.unitById(state.id)?.cls] || {}).name || '单人') : '单人');
+  const { sim } = state;
+  const head = state.kind === 'squad' ? (state.g + 1) + '队' : ((CLASSES[sim.unitById(state.id)?.cls] || {}).name || '单人');
   let html = '<div class="mt">' + head + ' · ' + (state.step === 'verb' ? '选动作' : '选目标') + '</div>';
   if (state.step === 'verb') {
     html += RAID_VERBS.map(v => '<button type="button" data-act="verb" data-v="' + v.v + '">' + v.label + '</button>').join('');
     const has = state.kind === 'squad'
-      ? !!(Sim.raidOrderOf('p', state.g))
-      : !!(Sim.raidUnitOrderOf && Sim.raidUnitOrderOf('p', state.id));
+      ? !!sim.raidOrderOf('p', state.g)
+      : !!sim.raidUnitOrderOf('p', state.id);
     const label = state.kind === 'squad' ? '取消队伍指令' : '取消个人指令';
     html += '<button type="button" class="cancel" data-act="cancel"' + (has ? '' : ' disabled') + '>' + label + '</button>';
   } else {
-    html += raidTargets().map(t => '<button type="button" data-act="node" data-v="'
+    html += raidTargets(sim).map(t => '<button type="button" data-act="node" data-v="'
       + (typeof t.id === 'number' ? 'n' + t.id : String(t.id)) + '">' + t.name + '</button>').join('');
   }
   menu.innerHTML = html;
-  menu.style.display = 'block';
-  const x = Math.min(ev.clientX, window.innerWidth - menu.offsetWidth - 8);
-  const y = Math.min(ev.clientY, window.innerHeight - menu.offsetHeight - 8);
-  menu.style.left = Math.max(4, x) + 'px';
-  menu.style.top = Math.max(4, y) + 'px';
+  menu.classList.toggle('raid-menu-touch', state.touch);
+  menu.dataset.step = state.step;
+  menu.style.display = state.touch && state.step === 'verb' ? 'grid' : 'block';
+  menu.style.left = state.touch ? '' : Math.max(4, Math.min(ev.clientX, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.top = state.touch ? '' : Math.max(4, Math.min(ev.clientY, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+  menu.scrollTop = 0;
+  menu.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
 }
-function closeRaidMenu() {
+function closeRaidMenu(restoreFocus = false) {
+  const state = raidMenuState;
   const menu = $('raid-menu');
   if (menu) menu.style.display = 'none';
   raidMenuState = null;
+  if (restoreFocus && state) {
+    const selector = state.kind === 'squad' ? `.raid-gh[data-g="${state.g}"]` : `.raid-slot[data-id="${state.id}"]`;
+    $('raid-grid').querySelector(selector)?.focus({ preventScroll: true });
+  }
+  return Boolean(state);
 }
 function bindRaidCommands() {
   const panel = $('raid-panel');
@@ -797,31 +933,48 @@ function bindRaidCommands() {
   const callouts = $('raid-callouts');
   if (callouts) callouts.addEventListener('click', e => {
     const b = e.target.closest('button[data-callout]');
-    if (!b || b.disabled || !Sim.playerCallout) return;
-    const text = b.dataset.callout;
-    const res = Sim.playerCallout(text);
+    const sim = commandInputSimulation();
+    if (!b || b.disabled || !sim?.playerCallout) return;
+    const res = sim.playerCallout(b.dataset.callout);
     /* 逐条回执：一条话术里哪几条成了、哪几条没成，一眼看清 */
     if (res && res.calls && res.calls.length > 1) {
-      for (const c of res.calls) showRaidResult({ ok: c.ok, message: c.text + ' → ' + c.message });
+      for (const c of res.calls) showRaidResult(sim, { ok: c.ok, message: c.text + ' → ' + c.message });
     }
-    showRaidResult(res);
+    showRaidResult(sim, res);
+    recordTrainingCommand(sim, { channel: 'callout', result: res });
     buildRaidFrame(true);
   });
-  panel.addEventListener('contextmenu', e => {
+  const openForTarget = (e, touch) => {
+    const sim = commandInputSimulation();
     const gh = e.target.closest('.raid-gh');
     const slot = e.target.closest('.raid-slot[data-id]');
-    if (!gh && !slot) return;
+    if (!sim || !gh && !slot) return false;
     e.preventDefault();
-    const grp = gh || (slot && slot.closest('.raid-grp'));
-    if (slot && (!grp || !e.altKey)) {
-      const id = Number(slot.dataset.id);
-      raidSelected = new Set([id]);
-      openRaidMenu(e, { kind: 'unit', id }, 'verb');
-    } else if (grp) {
-      openRaidMenu(e, { kind: 'squad', g: Number(grp.dataset.g) }, 'verb');
-    }
+    e.stopPropagation();
+    const anchor = gh || slot;
+    const state = slot && (touch || !e.altKey)
+      ? { kind: 'unit', id: Number(slot.dataset.id) }
+      : { kind: 'squad', g: Number(anchor.closest('.raid-grp').dataset.g) };
+    if (state.kind === 'unit') raidSelected = new Set([state.id]);
+    const rect = anchor.getBoundingClientRect();
+    const from = e.clientX || e.clientY ? e : { clientX: rect.left, clientY: rect.bottom };
+    openRaidMenu(from, { ...state, sim, touch }, 'verb');
+    return true;
+  };
+  panel.addEventListener('contextmenu', e => {
+    if (e.pointerType !== 'touch' && (e.pointerType || !touchPlay.matches)) openForTarget(e, false);
+  });
+  let pressedByTouch = false;
+  panel.addEventListener('pointerdown', e => { pressedByTouch = e.pointerType === 'touch'; });
+  panel.addEventListener('pointercancel', () => { pressedByTouch = false; });
+  panel.addEventListener('pointerup', e => {
+    // Some touch browsers dispatch click as a MouseEvent after pointerup.
+    pressedByTouch = e.pointerType === 'touch';
   });
   panel.addEventListener('click', e => {
+    const touch = e.pointerType === 'touch' || !e.pointerType && pressedByTouch && e.detail > 0;
+    pressedByTouch = false;
+    if ((touch || e.detail === 0) && openForTarget(e, touch)) return;
     const slot = e.target.closest('.raid-slot[data-id]');
     if (!slot) return;
     const id = Number(slot.dataset.id);
@@ -833,7 +986,7 @@ function bindRaidCommands() {
   /* HTML5 拖放：头像 → 小队框（随时可拖，含托管中） */
   panel.addEventListener('dragstart', e => {
     const slot = e.target.closest('.raid-slot[data-id]');
-    if (!slot) { e.preventDefault(); return; }
+    if (!slot || !commandInputSimulation()) { e.preventDefault(); return; }
     e.dataTransfer.setData('text/plain', slot.dataset.id);
     e.dataTransfer.effectAllowed = 'move';
     e.target.classList.add('drag');
@@ -850,9 +1003,10 @@ function bindRaidCommands() {
     zone.addEventListener('drop', e => {
       e.preventDefault();
       const grp = e.target.closest('.raid-grp');
-      if (!grp) return; /* 没拖到具体小队就忽略 */
-      const res = Sim.assignSquad('p', e.dataTransfer.getData('text/plain'), Number(grp.dataset.g));
-      showRaidResult(res);
+      const sim = commandInputSimulation();
+      if (!grp || !sim) return;
+      const res = sim.assignSquad('p', e.dataTransfer.getData('text/plain'), Number(grp.dataset.g));
+      showRaidResult(sim, res);
       buildRaidFrame(true);
     });
   }
@@ -864,13 +1018,16 @@ function bindRaidCommands() {
     const b = e.target.closest('button[data-act]');
     const st = raidMenuState;
     if (!b || !st || b.disabled) return;
+    const sim = commandInputSimulation();
+    if (sim !== st.sim) { closeRaidMenu(); return; }
     if (b.dataset.act === 'cancel') {
       const res = st.kind === 'squad'
-        ? Sim.raidCancelSquadOrder('p', st.g)
-        : Sim.raidCancelUnitOrder('p', st.id);
-      showRaidResult(res);
-      closeRaidMenu();
+        ? sim.raidCancelSquadOrder('p', st.g)
+        : sim.raidCancelUnitOrder('p', st.id);
+      showRaidResult(sim, res);
+      recordTrainingCommand(sim, { channel: 'cancel-' + st.kind, squad: st.g, unitId: st.id, result: res });
       buildRaidFrame(true);
+      closeRaidMenu(true);
       return;
     }
     if (b.dataset.act === 'verb') {
@@ -881,17 +1038,18 @@ function bindRaidCommands() {
     const raw = b.dataset.v;
     const node = raw[0] === 'n' && /^\d+$/.test(raw.slice(1)) ? Number(raw.slice(1)) : raw;
     const res = st.kind === 'squad'
-      ? Sim.raidSquadOrder('p', st.g, st.verb, node)
-      : Sim.raidUnitOrder('p', st.id, st.verb, node);
-    showRaidResult(res);
-    closeRaidMenu();
+      ? sim.raidSquadOrder('p', st.g, st.verb, node)
+      : sim.raidUnitOrder('p', st.id, st.verb, node);
+    showRaidResult(sim, res);
+    recordTrainingCommand(sim, { channel: st.kind, squad: st.g, unitId: st.id, result: res });
     buildRaidFrame(true);
+    closeRaidMenu(true);
   });
   document.addEventListener('click', e => {
     if (!menu.contains(e.target) && raidMenuState) closeRaidMenu();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeRaidMenu();
+    if (e.key === 'Escape' && closeRaidMenu(true)) e.preventDefault();
   });
 }
 
@@ -1081,71 +1239,70 @@ function resetRestartButton() {
   button.classList.remove('arm');
 }
 
+function renderCommandReports(feed, reports, classFor) {
+  const lines = reports.map(r => [classFor(r), Math.floor(r.t) + 's · ' + r.text]);
+  const signature = JSON.stringify(lines);
+  if (feed.dataset.sig === signature) return;
+  feed.replaceChildren(...lines.map(([className, text]) => {
+    const line = document.createElement('div');
+    line.className = className;
+    line.textContent = text;
+    return line;
+  }));
+  feed.dataset.sig = signature;
+}
+
 /* ---------------- AI 指挥官：意图横幅 + 结构化战报 ---------------- */
-function refreshCommander() {
-  refreshPlayerCmd();
+function refreshCommander(sim = commandSimulation()) {
+  if (!sim) return;
+  refreshPlayerCmd(sim);
   const bar = $('cmdbar');
   if (!bar) return;
-  const txt = Sim.commanderMode && Sim.intentText ? Sim.intentText('p') : '';
+  const txt = sim.commanderMode && sim.intentText ? sim.intentText('p') : '';
   bar.classList.toggle('hidden', !txt);
   const it = $('cmd-intent');
   if (it) it.textContent = txt || '—';
   const feed = $('cmd-feed');
   if (!feed) return;
-  const list = (Sim.reports || []).filter(r =>
+  const list = (sim.reports || []).filter(r =>
     r.type === 'intent' || r.type === 'result' || r.type === 'refuse' || r.type === 'order')
     .slice(-5).reverse();
-  let html = '';
-  for (const r of list) {
-    html += '<div class="' + r.type + '">' + Math.floor(r.t) + 's · ' + r.text + '</div>';
-  }
-  if (feed.dataset.sig !== html) { feed.innerHTML = html; feed.dataset.sig = html; }
+  renderCommandReports(feed, list, r => r.type);
 }
 
 /* ---------------- 玩家指挥官：文字指令 ----------------
    只接收「谁 + 干什么 + 去哪」的一句话，解析与下令全在 Sim.playerCommand。
    玩家给的是意图，不是微操：不做鼠标框选、不点地图、不直接改单位状态。 */
-function refreshPlayerCmd() {
-  if (!Sim.supportsPlayerCommand) return;
+function refreshPlayerCmd(sim) {
+  if (!sim.supportsPlayerCommand) return;
   const feed = $('pc-feed');
   if (!feed) return;
-  const list = (Sim.reports || []).filter(r =>
+  const list = (sim.reports || []).filter(r =>
     r.type === 'player' || (r.source === 'player' &&
       (r.type === 'result' || r.type === 'refuse' || r.type === 'order')))
     .slice(-4).reverse();
-  let html = '';
-  for (const r of list) {
-    const cls = r.type === 'player' ? (r.ok === false ? 'bad' : 'ack')
-      : r.type === 'refuse' ? 'bad' : r.type === 'result' ? 'ack' : '';
-    html += '<div class="' + cls + '">' + Math.floor(r.t) + 's · ' + r.text + '</div>';
-  }
-  if (feed.dataset.sig !== html) { feed.innerHTML = html; feed.dataset.sig = html; }
+  renderCommandReports(feed, list, r => r.type === 'player' ? (r.ok === false ? 'bad' : 'ack')
+    : r.type === 'refuse' ? 'bad' : r.type === 'result' ? 'ack' : '');
 }
 
 function bindPlayerCommand() {
   const inp = $('pc-input'), btn = $('pc-send'), quick = $('pc-quick');
   if (!inp || !btn) return;
   const send = (textOverride) => {
-    if (!Sim.supportsPlayerCommand) return;
+    const sim = commandInputSimulation();
+    if (!sim?.supportsPlayerCommand) return;
     const text = String(textOverride != null ? textOverride : inp.value).trim();
     if (!text) return;
-    const res = Sim.playerCommand(text);
+    const res = sim.playerCommand(text);
     inp.value = '';
-    /* 立即回执：help 说明与失败原因也当场给，别让玩家以为没点上 */
-    const feed = $('pc-feed');
-    if (feed && res && res.message) {
-      const line = document.createElement('div');
-      line.className = res.ok ? 'ack' : 'bad';
-      line.textContent = Math.floor(Sim.t) + 's · ' + res.message;
-      feed.insertBefore(line, feed.firstChild);
-      while (feed.children.length > 4) feed.removeChild(feed.lastChild);
-      feed.dataset.sig = '';
-    }
-    inp.focus();
+    showRaidResult(sim, res);
+    recordTrainingCommand(sim, { channel: 'text', result: res });
+    if (training?.commanderExercise && touchPlay.matches) inp.blur();
+    else inp.focus();
   };
   btn.addEventListener('click', () => send());
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); send(); }
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
   });
   if (quick) quick.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-cmd]');
@@ -1154,34 +1311,40 @@ function bindPlayerCommand() {
   });
   bindPlayerCmdPad(send);
   $('pc-delegate').addEventListener('click', () => {
-    if (!Sim.supportsPlayerCommand) return;
-    Sim.setDelegate(!Sim.delegate);
-    refreshDelegateToggle();
+    const sim = commandInputSimulation();
+    if (!sim?.supportsPlayerCommand) return;
+    sim.setDelegate(!sim.delegate);
+    recordTrainingCommand(sim, { channel: 'delegate' });
+    refreshDelegateToggle(sim);
   });
 }
 
-function refreshPlayerCommandPanel() {
-  $('player-command-panel').hidden = !Sim.supportsPlayerCommand;
-  if (!Sim.supportsPlayerCommand) return;
-  refreshDelegateToggle();
-  refreshPlayerCmd();
+function refreshPlayerCommandPanel(sim = commandSimulation()) {
+  $('player-command-panel').hidden = !sim?.supportsPlayerCommand;
+  if (!sim?.supportsPlayerCommand) return;
+  refreshDelegateToggle(sim);
+  refreshPlayerCmd(sim);
 }
 
-function refreshDelegateToggle() {
-  const on = Sim.delegate;
+function refreshDelegateToggle(sim = commandSimulation()) {
+  const on = sim.delegate;
+  const finished = training?.commanderExercise?.sim === sim && !training.canOperate;
   const btn = $('pc-delegate'), pad = $('pc-pad');
   if (!btn) return;
   btn.textContent = '指挥托管：' + (on ? '开' : '关');
+  btn.setAttribute('aria-pressed', String(on));
   btn.style.borderColor = on ? 'var(--gold)' : 'var(--line2)';
   btn.style.color = on ? 'var(--gold)' : '';
+  btn.disabled = $('pc-input').disabled = $('pc-send').disabled = finished;
+  $('raid-grid').inert = finished;
   if (pad) { pad.style.opacity = on ? '0.35' : '1'; pad.style.pointerEvents = on ? 'none' : ''; }
   /* 托管开启：只置灰常用话术按钮；输入框和团队框架保持可用 */
   const co = $('raid-callouts');
   if (co) {
     co.style.opacity = on ? '0.4' : '1';
-    for (const b of co.querySelectorAll('button[data-callout]')) b.disabled = on;
+    for (const b of co.querySelectorAll('button[data-callout]')) b.disabled = on || finished;
   }
-  buildRaidFrame();
+  buildRaidFrame(false, sim);
 }
 
 /* 三段式按键拼指令：数量/小队/人选 → 动作 → 据点。
@@ -1221,6 +1384,7 @@ function bindPlayerCmdPad(send) {
 /* H 键：去向虚线三档 —— 关 / 仅赶路（默认）/ 全部 */
 function bindLineMode() {
   document.addEventListener('keydown', (e) => {
+    if (training?.active || $('battle-info').open) return;
     if (e.key !== 'h' && e.key !== 'H') return;
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
@@ -1231,8 +1395,65 @@ function bindLineMode() {
       o.orderLineMode = ((o.orderLineMode == null ? 1 : o.orderLineMode) + 1) % 3;
       m = o.orderLineMode;
     }
-    const hint = $('orbit-viewhint').querySelector('.mouse-viewhint');
-    hint.textContent = '左拖旋转 · 右拖或 WASD／方向键平移 · 滚轮缩放 · H 去向虚线：' + names[m];
+    $('order-line-hint').textContent = 'H 去向虚线（' + names[m] + '）';
+  });
+}
+
+function setBattleInfoTab(panel) {
+  const dialog = $('battle-info');
+  for (const button of dialog.querySelectorAll('[data-info-tab]')) {
+    const selected = button.dataset.infoTab === panel;
+    button.setAttribute('aria-pressed', String(selected));
+    $(button.dataset.infoTab).hidden = !selected;
+  }
+  dialog.scrollTop = 0;
+}
+
+function openBattleInfo() {
+  const dialog = $('battle-info');
+  if (dialog.open || training?.active) return;
+  characterControls.clearInput();
+  V3.battleCamera.clearInput();
+  closeRaidMenu();
+  $('battle-info-panels').append($('objective-panel'), $('squad-panel'));
+  setBattleInfoTab('objective-panel');
+  dialog.showModal();
+  $('battle-info-open').setAttribute('aria-expanded', 'true');
+  refreshFollowState();
+}
+
+function closeBattleInfo() {
+  const dialog = $('battle-info');
+  if (!dialog.open) return false;
+  $('objective-panel').hidden = $('squad-panel').hidden = false;
+  $('battle-sidebar').append($('objective-panel'), $('squad-panel'));
+  dialog.close();
+  $('battle-info-open').setAttribute('aria-expanded', 'false');
+  refreshFollowState();
+  return true;
+}
+
+function bindNativeGestures() {
+  let lastPointerType;
+  const clearPointerType = () => { lastPointerType = undefined; };
+  document.addEventListener('pointerdown', event => { lastPointerType = event.pointerType; }, { capture: true });
+  document.addEventListener('keydown', clearPointerType, { capture: true });
+  const suppressNativeGesture = event => {
+    const touch = event.pointerType === 'touch' || lastPointerType === 'touch';
+    if (!touch && event.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+    if (!touch && event.type === 'dragstart' && event.target.closest?.('.raid-slot[data-id]')) return;
+    event.preventDefault();
+  };
+  for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+    document.addEventListener(type, suppressNativeGesture, { capture: true });
+  }
+  const command = $('pc-input');
+  command.addEventListener('beforeinput', clearPointerType);
+  command.addEventListener('select', () => {
+    // Some mobile editors select a word directly without dispatching selectstart.
+    if (lastPointerType === 'touch' && command.selectionStart !== command.selectionEnd) {
+      command.setSelectionRange(command.selectionEnd, command.selectionEnd);
+    }
   });
 }
 
@@ -1241,24 +1462,36 @@ function bind() {
   bindLineMode();
   bindPlayerCommand();
   bindRaidCommands();
-  $('battlefield').addEventListener('change', e => selectBattlefield(e.target.value));
-  $('rules-profile').addEventListener('change', e => {
-    const profile = e.target.value === 'wotlk' ? 'wotlk' : 'standard';
-    if (profile === run.rulesProfile) return;
-    run.rulesProfile = profile;
-    startBattle();
+  $('btn-training').addEventListener('click', openTraining);
+  $('battle-info-open').addEventListener('click', openBattleInfo);
+  $('battle-info-close').addEventListener('click', closeBattleInfo);
+  $('battle-info').addEventListener('cancel', event => {
+    event.preventDefault();
+    closeBattleInfo();
   });
+  $('battle-info').addEventListener('click', event => {
+    const button = event.target.closest('[data-info-tab]');
+    if (button) setBattleInfoTab(button.dataset.infoTab);
+  });
+  $('battlefield').addEventListener('change', e => selectBattlefield(e.target.value));
   $('camera-overview').addEventListener('click', () => window.V3?.overview());
+  $('camera-home').addEventListener('click', () => window.V3?.showStartingView());
+  V3.battleCamera.bindRotationPad($('camera-rotate'));
   $('camera-perspective').addEventListener('click', () => window.V3?.toggleChaseView());
   $('camera-release').addEventListener('click', () => window.V3?.followUnit(null));
   $('stage3d').addEventListener('battle-camera-change', refreshFollowState);
   $('node-list').addEventListener('click', e => {
     const button = e.target.closest('[data-camera-x]');
     if (button) {
-      const { cameraBuilding, cameraX, cameraY, cameraHeight, cameraRange, supplyId } = button.dataset;
+      const fromInfo = closeBattleInfo();
+      const { cameraArea, cameraBuilding, cameraView, cameraX, cameraY, cameraHeight, cameraRange, supplyId } = button.dataset;
       const view = window.V3;
+      if (cameraArea && view?.focusArea(cameraArea)) {
+        if (fromInfo) $('stage3d').scrollIntoView({ block: 'nearest' });
+        return;
+      }
       const service = button.classList.contains('service-row');
-      if (!cameraBuilding || !view?.focusBuilding(cameraBuilding)) {
+      if (!cameraBuilding || !view?.focusBuilding(cameraBuilding, cameraView)) {
         const supply = supplyId && mode.services.find(site => site.id === supplyId);
         const point = supply ? supply.status(Sim).point : null;
         const x = point?.x ?? Number(cameraX), y = point?.y ?? Number(cameraY);
@@ -1266,16 +1499,20 @@ function bind() {
         const range = Number(cameraRange) / (service ? view?.map?.focusScale ?? 1 : 1);
         view?.focusPoint(x, y, height, range);
       }
-      if (service) $('stage3d').scrollIntoView({ block: 'nearest' });
+      if (service || fromInfo) $('stage3d').scrollIntoView({ block: 'nearest' });
     }
   });
   $('squad').addEventListener('click', e => {
     const button = e.target.closest('[data-unit-id]');
-    if (button) window.V3?.followUnit(Number(button.dataset.unitId));
+    if (button) {
+      closeBattleInfo();
+      window.V3?.followUnit(Number(button.dataset.unitId));
+    }
   });
   $('squad-sides').addEventListener('click', e => {
     const button = e.target.closest('[data-side]');
-    if (!button || battleWrap.hasAttribute('data-chase') || squadSide === button.dataset.side) return;
+    const chaseOnly = battleWrap.hasAttribute('data-chase') && !$('battle-info').open;
+    if (!button || chaseOnly || squadSide === button.dataset.side) return;
     squadSide = button.dataset.side;
     buildSquadList();
   });
@@ -1329,8 +1566,9 @@ function bind() {
 
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' && e.key !== ' ') return;
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !$('lineup-modal').classList.contains('hidden')) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || $('battle-info').open || !$('lineup-modal').classList.contains('hidden')) return;
     if (characterControls?.handleSpace(e)) return;
+    if (training?.active || !Sim) return;
     if (e.target.closest?.('button, select, input, textarea, [contenteditable]') || phase === 'over') return;
     e.preventDefault();
     if (e.repeat) return;
@@ -1349,9 +1587,71 @@ Engine.setSpeed = function (s) {
 };
 
 /* ---------------- 启动 ---------------- */
-window.addEventListener('DOMContentLoaded', async () => {
-  if (location.protocol === 'file:') return;
+function setGameLoading(message) {
+  if (message) $('game-loading-status').textContent = message;
+  $('game-loading').hidden = !message;
+  battleWrap.inert = Boolean(message);
+}
+
+function showGameLoadError(error) {
+  console.error('3D 渲染层加载失败', error);
+  const hint = $('file-hint');
+  hint.classList.add('show');
+  hint.querySelector('h3').textContent = '3D 渲染层加载失败';
+  hint.querySelector('p').textContent = '模块没能加载：' + error.message;
+}
+
+async function startInitialGame() {
+  if (!canEnterBattle() || initialGameStarting || Sim) return;
+  initialGameStarting = true;
+  setGameLoading('正在进入战场…');
   try {
+    if (training.active) {
+      training.close();
+      battleWrap.removeAttribute('data-training');
+      // 训练结束进入战场时，给加载层一次绘制机会，再同步构建场景。
+      if (document.visibilityState === 'visible') {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }
+    }
+    if (/[?&]fxdemo/.test(location.search)) {
+      mode = arathiMode;
+      fxDemoStart();
+    } else {
+      let savedBattlefield;
+      try { savedBattlefield = localStorage.getItem(BATTLEFIELD_KEY); } catch (error) {}
+      const query = new URLSearchParams(location.search);
+      const requestedBattlefield = query.get('battlefield');
+      await selectBattlefield(Object.hasOwn(loadBattlefields, requestedBattlefield) ? requestedBattlefield : savedBattlefield);
+      const area = query.get('area');
+      if (area && V3.focusArea(area)) {
+        finishBattleEntry();
+        Engine.setSpeed(0);
+        renderBottom();
+      }
+      $('btn-training').hidden = false;
+    }
+    refreshFollowState();
+    $('battlefield').disabled = false;
+  } catch (error) {
+    showGameLoadError(error);
+  } finally {
+    initialGameStarting = false;
+    setGameLoading();
+    if (!$('prep').hidden) $('prep').focus({ preventScroll: true });
+  }
+}
+
+bindNativeGestures();
+window.addEventListener('DOMContentLoaded', async () => {
+  if (location.protocol === 'file:') {
+    setGameLoading();
+    return;
+  }
+  try {
+    const saves = await import('./js/battlefield-saves.js');
+    readBattleSave = saves.readBattleSave;
+    hasPreviousBattle = Object.values(saves.BATTLEFIELD_SAVE_KEYS).some(readBattleSave);
     const { loadVisualConfig } = await import('./js/visual-config.js');
     const failures = await loadVisualConfig();
     if (failures.length) {
@@ -1362,28 +1662,35 @@ window.addEventListener('DOMContentLoaded', async () => {
     const module = await import('./js/arathi-mode.js');
     arathiMode = module.arathiMode;
     const { V3 } = await import('./js/render3d.js');
+    ({ assignBattleModelGenders } = await import('./js/unit-forms.js'));
     const { CharacterControls } = await import('./js/character-controls.js');
-    V3.init($('stage3d'), $('camera-pan'));
+    const { Training } = await import('./js/training.js');
+    const { bindBattleMusic } = await import('./js/battle-music.js');
+    V3.init($('stage3d'), $('camera-pan'), $('battle-minimap'));
     window.V3 = V3;
-    characterControls = new CharacterControls(V3, () => ({ sim: Sim, playing: phase === 'fight' && !window.FXDEMO,
-      paused: Engine.speed === 0 }));
+    characterControls = new CharacterControls(V3, () => training?.active
+      ? { sim: training.exercise?.sim, playing: Boolean(training.exercise), blocked: !training.canOperate }
+      : { sim: Sim, playing: phase === 'fight' && !window.FXDEMO, paused: Engine.speed === 0 });
+    training = new Training($('training'), V3, characterControls, id => loadBattlefields[id](), closeTraining, {
+      show: showTrainingCommands,
+      dismissMenu: () => closeRaidMenu(true),
+    });
+    touchPlay = V3.battleCamera.touchPlay;
+    touchPlay.addEventListener('change', event => {
+      if (!event.matches) closeBattleInfo();
+      refreshFollowState();
+    });
+    bindBattleMusic($('btn-music'));
     bind();
-    if (/[?&]fxdemo/.test(location.search)) {
-      mode = arathiMode;
-      fxDemoStart();
-    } else {
-      let savedBattlefield;
-      try { savedBattlefield = localStorage.getItem(BATTLEFIELD_KEY); } catch (error) {}
-      await selectBattlefield(savedBattlefield);
-      $('rules-profile').disabled = false;
+    if (canEnterBattle()) await startInitialGame();
+    else {
+      battleWrap.setAttribute('data-training', '');
+      setGameLoading();
+      training.open({ required: true });
+      Engine.start();
     }
-    refreshFollowState();
-    $('battlefield').disabled = false;
   } catch (error) {
-    console.error('3D 渲染层加载失败', error);
-    const hint = $('file-hint');
-    hint.classList.add('show');
-    hint.querySelector('h3').textContent = '3D 渲染层加载失败';
-    hint.querySelector('p').textContent = '模块没能加载：' + error.message;
+    showGameLoadError(error);
+    setGameLoading();
   }
 });

@@ -7,6 +7,7 @@
 <meta name="x5-orientation" content="landscape">
 <title>阿拉希盆地 · 战场指挥官</title>
 <link rel="icon" href="data:,">   <!-- 避免浏览器自动请求 /favicon.ico 造成 404 -->
+<link rel="stylesheet" href="js/selection.css">
 <style>
   :root{
     --bg:#0a0d09; --panel:#141813; --panel2:#1a2019;
@@ -60,17 +61,20 @@
   .obar #bar-e{background:linear-gradient(90deg,#8f3626,#e6a68e)}
   .tgt{font:700 9.5px ui-monospace,monospace; color:#6f775f; letter-spacing:.04em}
 
-  #btn-restart, #btn-fair, #btn-lineup, #btn-mode, #battlefield, #rules-profile{
+  #btn-restart, #btn-fair, #btn-lineup, #btn-mode, #btn-music, #battlefield{
     background:transparent; border:1px solid var(--line2); color:#9aa287;
     padding:6px 12px; font-size:11px; letter-spacing:.08em; cursor:pointer; transition:.15s;
   }
-  #btn-restart:hover, #btn-fair:hover, #btn-lineup:hover, #btn-mode:hover{border-color:#6d7a5c; color:var(--gold)}
-  #battlefield, #rules-profile{color:var(--gold); background:var(--panel); font-family:inherit; max-width:100%}
-  #battlefield:focus-visible, #rules-profile:focus-visible{outline:1px solid var(--gold); outline-offset:2px}
+  #btn-restart:hover, #btn-fair:hover, #btn-lineup:hover, #btn-mode:hover, #btn-music:hover:not(:disabled){border-color:#6d7a5c; color:var(--gold)}
+  #battlefield{color:var(--gold); background:var(--panel); font-family:inherit; max-width:100%}
+  #battlefield:focus-visible, #btn-music:focus-visible{outline:1px solid var(--gold); outline-offset:2px}
   #btn-fair.on{color:#9fd4a8; border-color:#4d6a4a; background:rgba(110,170,120,.10)}
-  #btn-fair i, #btn-mode i{font-style:normal; opacity:.6; font-size:9.5px; letter-spacing:0; margin-left:4px}
+  #btn-fair i, #btn-mode i, #btn-music i{font-style:normal; opacity:.6; font-size:9.5px; letter-spacing:0; margin-left:4px}
   #btn-mode.on{color:#d8b878; border-color:#6a5c3a; background:rgba(220,190,106,.10)}
   #btn-restart.arm{border-color:var(--e); color:#f0a08e; background:rgba(196,85,60,.12)}
+  #btn-music{white-space:nowrap}
+  #btn-music[aria-pressed="true"]{color:#d8b878; border-color:#6a5c3a; background:rgba(220,190,106,.10)}
+  #btn-music:disabled{opacity:.55; cursor:default}
 
   /* ---------- 主体 ---------- */
   .main{
@@ -93,9 +97,6 @@
     min-height:min(420px, max(0px, calc(100vh - 160px)));
     cursor:grab;
     touch-action:none;
-    -webkit-user-select:none;
-    user-select:none;
-    -webkit-touch-callout:none;
   }
   #battlefield-status{padding:7px 10px;color:#ffd589;background:#2a2118}
   #stage3d > canvas{position:absolute; inset:0; display:block; width:100%; height:100%}
@@ -125,45 +126,16 @@
   #character-cast-progress::-webkit-progress-bar{background:#383227}
   #character-cast-progress::-webkit-progress-value{background:var(--gold)}
   #character-cast-progress::-moz-progress-bar{background:var(--gold)}
-  #character-panel button, .character-touch button{
+  #character-panel button{
     border:1px solid #59624f; border-radius:3px; background:#161f1b; color:#e5e8d8; cursor:pointer;
   }
-  #character-panel button:focus-visible, #character-panel button:hover,
-  .character-touch button:focus-visible{border-color:var(--gold)}
+  #character-panel button:focus-visible, #character-panel button:hover{border-color:var(--gold)}
   #character-skills{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr)); gap:4px}
   #character-skills button{min-height:47px; text-align:left; padding:4px 6px; font-size:11px}
   #character-skills button.on-cooldown{background:#121912; color:#a6af9c}
   #character-skills kbd{color:var(--gold); margin-right:4px}
   #character-skills small{display:block; color:#bfc9b4; font-size:9px; margin-top:3px}
-  .character-touch{display:none}
-  .orientation-hint{display:none}
   .character-keys{color:#a9b69e; font-size:10px}
-  @media (any-pointer:coarse){
-    body{
-      padding-left:max(8px,env(safe-area-inset-left));
-      padding-right:max(8px,env(safe-area-inset-right));
-    }
-    .character-keys{display:none}
-    .character-touch:not([hidden]){
-      position:absolute; z-index:4; left:90px; right:7px; bottom:7px;
-      display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; pointer-events:none;
-    }
-    .character-touch button{min-width:44px; min-height:44px; padding:0 5px; touch-action:none; user-select:none; pointer-events:auto}
-    .character-touch button:active{border-color:var(--gold); background:#373324!important}
-    .character-touch > div{display:flex; flex-wrap:wrap; gap:3px}
-    #character-joystick{
-      width:clamp(76px,25dvh,104px); height:auto; aspect-ratio:1; display:grid; place-items:center;
-      padding:0; border:1px solid #8c966e; border-radius:50%; background:rgba(19,29,22,.72);
-    }
-    #character-joystick span{
-      width:40%; aspect-ratio:1; border:1px solid #b8b48c; border-radius:50%; pointer-events:none;
-      background:#415040; transform:translate(var(--stick-x,0px),var(--stick-y,0px));
-    }
-    .character-touch .touch-targets{display:grid; grid-template-columns:repeat(2,minmax(44px,1fr))}
-  }
-  @media (any-pointer:coarse) and (orientation:portrait){
-    .orientation-hint{display:block; margin:4px 0 0; color:var(--gold); font-size:12px}
-  }
 
   /* ---------- AI 指挥官：意图横幅 + 结构化战报 ---------- */
   .cmdbar{position:absolute; left:50%; top:8px; transform:translateX(-50%);
@@ -221,7 +193,7 @@
   .raid-slot{position:relative; flex:1 1 0; min-width:0; height:25px; padding:2px 0 4px;
     border:1px solid #343c30; border-radius:2px; background:#111710;
     color:#d8d8c4; font:600 9px ui-monospace,monospace; text-align:center;
-    cursor:grab; user-select:none; overflow:hidden}
+    cursor:grab; overflow:hidden}
   .raid-slot:active{cursor:grabbing}
   .raid-slot.empty{border-style:dashed; color:#454d3d; cursor:default}
   .raid-slot.dead{opacity:.38; filter:grayscale(1)}
@@ -279,12 +251,18 @@
   #viewhint{
     position:absolute; right:8px; bottom:8px; font-size:9px; letter-spacing:.08em;
     color:#efe9d7; pointer-events:none; text-shadow:0 1px 2px #000;
-    max-width:55%; text-align:right; padding:3px 5px; background:#101711cc;
+    max-width:38%; text-align:right; padding:3px 5px; background:#101711cc;
   }
   .camera-controls{position:absolute; z-index:3; left:9px; bottom:8px; display:flex; align-items:end; gap:6px}
+  #battle-minimap{
+    max-width:148px; max-height:140px; border-radius:3px;
+    background:#1b2419; box-shadow:0 0 0 1px #8b7b54, 0 2px 9px #000a; cursor:crosshair; touch-action:none;
+  }
+  #battle-minimap:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+  .wrap[data-chase] #battle-minimap{display:none}
   .camera-pan:not([hidden]){
     display:grid; grid-template-columns:repeat(3,44px); grid-template-areas:". forward ." "left backward right";
-    gap:3px; touch-action:none; user-select:none; -webkit-touch-callout:none;
+    gap:3px; touch-action:none;
   }
   .camera-pan [data-camera-pan="forward"]{grid-area:forward}
   .camera-pan [data-camera-pan="backward"]{grid-area:backward}
@@ -324,6 +302,7 @@
   .chase-health-label{display:flex; justify-content:space-between; gap:5px; align-items:baseline; font-size:11px}
   .chase-health-label strong{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .chase-health-label span{font:700 10px/1 ui-monospace,monospace; white-space:nowrap}
+  #chase-flag-status{flex:none; color:#ffc980; font-size:10px; font-weight:700; white-space:nowrap}
   .chase-health meter{display:block; width:100%; height:8px; margin-top:4px; appearance:none}
   .chase-health meter::-webkit-meter-bar{background:#080c0c; border:0; border-radius:1px; height:8px}
   .chase-health meter::-webkit-meter-optimum-value{background:var(--health-color); border-radius:1px}
@@ -377,13 +356,15 @@
   .frost-objective-state[data-state=lost]{color:#9a9388}
   .frost-build-view{
     position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:3;
-    display:flex; align-items:center; gap:4px; padding:5px;
+    display:grid; gap:3px; padding:5px;
     background:#151d18eb; border:1px solid #697261; border-radius:4px;
     white-space:nowrap; font-size:11px; color:#eee6ca;
   }
   .frost-build-view[hidden]{display:none}
   .stagewrap:has(.cmdbar:not(.hidden)) .frost-build-view{top:40px}
+  .frost-build-tabs{display:flex; align-items:center; justify-content:center; gap:4px}
   .frost-build-view span{padding:0 4px}
+  .frost-build-view small{text-align:center; padding:0 3px; color:#c3c7b9; font-size:10px}
   .frost-build-view button{
     min-height:28px; padding:3px 6px; border:1px solid #697261; border-radius:3px;
     background:#1d2820; color:inherit; font:inherit; cursor:pointer;
@@ -445,12 +426,10 @@
 
   /* ---------- 备战与入局 ---------- */
   #prep:not([hidden]){
-    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:18;
-    display:grid; gap:16px; width:min(420px,calc(100% - 28px));
-    max-height:calc(100dvh - 28px); overflow:auto; padding:clamp(15px,4vw,22px);
+    display:grid; gap:8px; min-width:0; padding:10px;
     background:linear-gradient(145deg,#262e21,#131911);
     border:1px solid #746746; border-top:2px solid var(--gold); border-radius:5px;
-    box-shadow:0 20px 64px #000c;
+    box-shadow:0 5px 18px #0006;
   }
   .prep-heading{display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px}
   #entry-title{margin:0; font-size:21px; color:var(--gold)}
@@ -465,12 +444,20 @@
   }
   #entry-spec{min-width:0}
   .entry-actions{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  #entry-training{grid-column:1/-1}
   #entry-join:not(:disabled){background:#3b3924; color:#f3e4ac; border-color:#807042; font-weight:700}
   #entry-join:disabled{color:#8e957f; cursor:default}
   #prep :is(button,select):hover:not(:disabled){border-color:var(--gold)}
   #prep :is(button,select):focus-visible{outline:2px solid var(--gold); outline-offset:2px}
   @media (min-width:861px){
-    #prep:not([hidden]){width:min(420px,36vw)}
+    .wrap:not([data-chase]) .main:has(>#prep:not([hidden])){grid-template-rows:auto 1fr}
+    .wrap:not([data-chase]) .main:has(>#prep:not([hidden]))>.battle-view{grid-column:1; grid-row:1 / span 2}
+    .wrap:not([data-chase]) .main:has(>#prep:not([hidden]))>.side{grid-column:2; grid-row:2}
+    #prep:not([hidden]){grid-column:2; grid-row:1}
+  }
+  @media (max-width:860px){
+    .entry-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+    #entry-training{grid-column:auto}
   }
 
   /* ---------- 结算 ---------- */  #result{
@@ -567,9 +554,7 @@
   .lu-foot button:hover{border-color:var(--gold); color:var(--gold)}
 
   @media (max-width:860px){
-    body{
-      padding:9px max(8px,env(safe-area-inset-right)) 16px max(8px,env(safe-area-inset-left));
-    }
+    body{padding:9px 8px 16px}
     .main{grid-template-columns:minmax(0,1fr)}
     .camera-controls{bottom:30px}
     #viewhint{max-width:calc(100% - 16px)}
@@ -597,6 +582,8 @@
   @media (max-width:540px){
     .rd-cols{grid-template-columns:minmax(0,1fr)}
     .rd-scroll{max-height:144px}
+    #battle-minimap{position:absolute; bottom:calc(100% + 5px); left:0; max-width:92px; max-height:84px}
+    .wrap:not([data-chase]) .camera-actions{grid-template-columns:repeat(2,max-content)}
   }
   .visual-editor-link { white-space: nowrap; color: #efe2a4; font-size: 13px; text-decoration: none; padding: 6px 8px; border: 1px solid #766b43; border-radius: 4px; }
   .visual-editor-link:hover { background: #28251a; }
@@ -612,8 +599,6 @@
     --chase-side-top:calc(var(--chase-health-top) + 48px);
     --chase-side-width:clamp(142px,38vw,240px);
     --chase-panel-bg:rgba(13,19,15,.89);
-    --chase-left:max(var(--chase-gap),env(safe-area-inset-left));
-    --chase-right:max(var(--chase-gap),env(safe-area-inset-right));
   }
   .wrap[data-chase] .top{
     position:absolute; z-index:6; top:var(--chase-gap); left:50%; transform:translateX(-50%);
@@ -621,7 +606,7 @@
     flex-wrap:nowrap; gap:7px; height:32px; white-space:nowrap;
     border:1px solid var(--line2); border-radius:4px; background:var(--chase-panel-bg); pointer-events:none;
   }
-  .wrap[data-chase] .top > :not(#battle-name,.scorebox,.battle-clock){display:none}
+  .wrap[data-chase] .top > :not(#battle-name,.scorebox,.battle-clock,#btn-music){display:none}
   .wrap[data-chase] #battle-name{display:block; font-size:12px; color:var(--gold)}
   .wrap[data-chase] .scorebox{
     flex:none; order:0; margin:0; padding:0; gap:5px; border:0; background:none;
@@ -633,23 +618,27 @@
     border:0; border-left:1px solid var(--line2); background:none;
   }
   .wrap[data-chase] .battle-clock b{font-size:12px}
+  .wrap[data-chase] #btn-music{order:1; min-height:24px; padding:3px 5px; letter-spacing:0; pointer-events:auto}
   .wrap[data-chase] .main{
-    position:absolute; inset:0;
-    padding:var(--chase-side-top) var(--chase-right) max(var(--chase-gap),env(safe-area-inset-bottom)) var(--chase-left);
+    position:absolute; inset:0; padding:var(--chase-side-top) var(--chase-gap) var(--chase-gap);
     grid-template-columns:var(--chase-side-width) minmax(0,1fr);
     grid-template-rows:minmax(0,1fr) auto auto;
     align-items:stretch; gap:0 var(--chase-gap); pointer-events:none;
   }
   .wrap[data-chase] .battle-view{display:contents}
+  .wrap[data-chase] #prep:not([hidden]){
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:7;
+    width:min(320px,calc(100% - 2 * var(--chase-gap))); pointer-events:auto;
+  }
   .wrap[data-chase] .stagewrap{position:absolute; inset:0; border:0; box-shadow:none}
   .wrap[data-chase] .stagewrap #stage3d{
     height:100%; min-height:0; max-height:none; aspect-ratio:auto; pointer-events:auto;
   }
   .wrap[data-chase] :is(.ov,.cmdbar,.hq-controls,.frost-build-view,#bottom,
     #player-command-panel,#objective-panel,#squad-sides,#squad-panel .meta){display:none}
-  .wrap[data-chase] #chase-hud{inset:var(--chase-health-top) var(--chase-right) auto var(--chase-left)}
+  .wrap[data-chase] #chase-hud{inset:var(--chase-health-top) var(--chase-gap) auto}
   .wrap[data-chase] .camera-controls{
-    top:var(--chase-side-top); right:var(--chase-right); bottom:auto; left:auto; pointer-events:auto;
+    top:var(--chase-side-top); right:var(--chase-gap); bottom:auto; left:auto; pointer-events:auto;
   }
   .wrap[data-chase] .camera-actions{justify-items:end}
   .wrap[data-chase] #viewhint{right:var(--chase-gap); bottom:var(--chase-gap)}
@@ -684,91 +673,34 @@
   #character-mount{flex:none; min-width:68px; padding:4px; font-size:11px; border-color:#827143}
   #character-mount.mount-active{color:var(--gold); background:#353021}
   .wrap[data-chase] .character-keys{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  @media (any-pointer:coarse){
-    .wrap[data-chase] .character-touch:not([hidden]){
-      position:static; grid-column:1/-1; grid-row:2; gap:4px; margin-top:7px;
-    }
-    .wrap[data-chase] .character-touch > div{gap:2px}
-    .wrap[data-chase] .character-touch button{padding-inline:4px}
-    .wrap[data-chase] .camera-actions button{min-height:36px}
-  }
-  @media (max-width:650px), (any-pointer:coarse){
+  @media (max-width:650px){
     .wrap[data-chase] .side{grid-row:1}
     .wrap[data-chase] #character-panel:not([hidden]){grid-column:1/-1; justify-self:stretch}
   }
   @media (max-width:520px){
+    .wrap[data-chase] #btn-music{font-size:0}
+    .wrap[data-chase] #btn-music::before{content:"♫"; font-size:13px}
     .wrap[data-chase] .srow{grid-template-columns:13px minmax(0,1fr) minmax(0,.85fr); gap:4px}
     .wrap[data-chase] .srow .st{display:none}
     .wrap[data-chase] .srow .sn{overflow:hidden; text-overflow:ellipsis}
   }
   @media (max-height:460px) and (orientation:landscape){
     .wrap[data-chase] .side{grid-row:1/-1}
-    .wrap[data-chase] :is(#character-panel,#character-touch):not([hidden]){grid-column:2}
+    .wrap[data-chase] #character-panel:not([hidden]){grid-column:2}
     .wrap[data-chase] .camera-actions{
       display:flex; flex-wrap:wrap; justify-content:flex-end;
       max-width:calc(100vw - var(--chase-side-width) - 3 * var(--chase-gap));
     }
   }
-  @media (any-pointer:coarse){
-    .wrap[data-chase] .side{grid-row:1}
-    .wrap[data-chase] #character-touch:not([hidden]){
-      grid-column:1; grid-row:3; align-self:end; justify-self:start; display:grid; gap:5px; z-index:5;
-    }
-    .wrap[data-chase] #character-panel:not([hidden]){
-      grid-column:2; align-self:end; justify-self:end; justify-items:end;
-      width:100%; padding:0; border:0; background:none; pointer-events:none; gap:5px;
-    }
-    .wrap[data-chase] .character-info{
-      justify-content:flex-end; padding:3px 6px; border-radius:4px; background:var(--chase-panel-bg);
-    }
-    .wrap[data-chase] .character-info:not(:has(span:not(:empty))){display:none}
-    .wrap[data-chase] .character-actions{
-      --skill-size:clamp(46px,13vw,56px);
-      display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
-      width:min(100%,calc(3 * var(--skill-size) + 10px));
-    }
-    .wrap[data-chase] #character-skills{display:contents}
-    .wrap[data-chase] :is(#character-skills button,#character-mount){
-      display:grid; place-content:center; justify-items:center; position:relative;
-      width:100%; min-width:0; min-height:0; aspect-ratio:1; border-radius:50%;
-      padding:3px; font-size:10px; line-height:1.15; text-align:center; overflow:hidden;
-      pointer-events:auto; touch-action:manipulation; box-shadow:0 2px 5px #0009;
-    }
-    .wrap[data-chase] #character-mount{grid-column:3}
-    .wrap[data-chase] #character-skills :is(kbd,small){display:none}
-    .wrap[data-chase] .character-skill-name{max-width:3.8em; overflow-wrap:anywhere}
-    .wrap[data-chase] #character-skills button.on-cooldown::after{
-      content:attr(data-cooldown); position:absolute; bottom:2px; left:50%; transform:translateX(-50%);
-      font:700 8px/1.2 ui-monospace,monospace; color:var(--gold);
-    }
-    @media (max-height:460px) and (orientation:landscape) and (min-width:520px){
-      .wrap[data-chase]{--chase-side-width:clamp(218px,38vw,240px)}
-      .wrap[data-chase] #character-touch:not([hidden]){grid-template-columns:auto auto; align-items:end}
-      .wrap[data-chase] .touch-targets{grid-template-columns:repeat(3,minmax(44px,1fr))}
-    }
-  }
 </style>
+<link rel="stylesheet" href="js/battle-interface.css">
 </head>
 <body>
-<section id="prep" role="dialog" aria-labelledby="entry-title" aria-describedby="entry-description" tabindex="-1" hidden>
-  <div>
-    <div class="prep-heading">
-      <h2 id="entry-title">备战</h2>
-      <span id="prep-countdown" role="timer"><b id="prep-clock">60</b> 秒后开战</span>
-    </div>
-    <p id="entry-description" role="status"></p>
-    <p class="orientation-hint">将手机横过来，方便同时移动和施法。</p>
-  </div>
-  <form id="entry-form">
-    <select id="entry-spec" aria-label="职业专精"><option value="">选择职业专精</option></select>
-    <div class="entry-actions">
-      <button type="button" id="entry-watch">开始观战</button>
-      <button type="submit" id="entry-join" disabled>确认入局</button>
-    </div>
-  </form>
-</section>
-
-<div class="wrap">
+<div id="game-loading" role="status">
+  <span class="game-loading-mark" aria-hidden="true"></span>
+  <span id="game-loading-status">正在加载游戏…</span>
+</div>
+<div class="wrap" inert>
 
   <div class="top">
     <div class="brand"><b>战场指挥官</b><span id="battle-subtitle">15 对 15 · 开旗战</span></div>
@@ -777,10 +709,7 @@
       <option value="arathi">阿拉希盆地</option>
       <option value="canyon">战歌峡谷</option>
       <option value="frostpass">霜狼山谷</option>
-    </select>
-    <select id="rules-profile" aria-label="战场规则" title="切换规则会重开一局" disabled>
-      <option value="standard">模拟器规则</option>
-      <option value="wotlk">3.3.5a 参考规则</option>
+      <option value="duel">插旗决斗</option>
     </select>
     <div class="stat"><i>战 次</i><b id="wave">1</b></div>
     <div class="scorebox">
@@ -790,21 +719,41 @@
       <span class="obar"><i id="bar-e"></i></span>
       <b class="se" id="sc-e">0</b>
     </div>
-    <div class="stat battle-clock"><i id="clock-label">剩余</i><b id="clock">150</b></div>
+    <div class="stat battle-clock"><i id="clock-label">用时</i><b id="clock">0</b></div>
     <a class="visual-editor-link" id="visual-editor-link" href="visual-editor.html">外观配置</a>
     <button id="btn-lineup">配置职业</button>
     <button id="btn-mode">阵容模式<i>评级</i></button>
     <button id="btn-fair">公平模式<i>开</i></button>
+    <button type="button" id="btn-music" aria-label="背景音乐" aria-pressed="false" title="背景音乐" disabled>背景音乐<i aria-hidden="true">待播放</i></button>
+    <button type="button" id="btn-training" hidden>新手训练</button>
     <button id="btn-restart">重开一局</button>
   </div>
 
   <div class="main">
+    <section id="prep" aria-labelledby="entry-title" aria-describedby="entry-description" tabindex="-1" hidden>
+      <div>
+        <div class="prep-heading">
+          <h2 id="entry-title">备战</h2>
+          <span id="prep-countdown" role="timer"><b id="prep-clock">60</b> 秒后开战</span>
+        </div>
+        <p id="entry-description" role="status"></p>
+      </div>
+      <form id="entry-form">
+        <select id="entry-spec" aria-label="职业专精"><option value="">选择职业专精</option></select>
+        <div class="entry-actions">
+          <button type="button" id="entry-watch">开始观战</button>
+          <button type="submit" id="entry-join" disabled>确认入局</button>
+          <button type="button" id="entry-training" hidden>新手训练</button>
+        </div>
+      </form>
+    </section>
     <div class="battle-view">
       <div class="stagewrap">
         <div id="visual-config-status" role="status" hidden></div>
         <div id="battlefield-status" role="status" hidden></div>
         <div id="stage3d" tabindex="-1">
           <span id="entry-marker" aria-hidden="true" hidden>待入局</span>
+          <span id="training-waypoint" aria-hidden="true" hidden></span>
           <div id="character-feedback" hidden>
             <span id="character-feedback-text" role="status"></span><span id="character-cast-time" aria-hidden="true" hidden></span>
             <progress id="character-cast-progress" max="1" value="0" aria-label="施法进度" hidden></progress>
@@ -819,14 +768,19 @@
             <h3>3D 版需要通过本地服务器打开</h3>
             <p>浏览器不允许 <code>file://</code> 页面加载 ES module，three.js 和 3D 渲染层会被安全策略直接拦掉，
                所以双击 index.html 只会看到黑屏。换一种打开方式即可：</p>
-            <div class="fh-note">请通过 TapTap 打开游戏，或在解压后的游戏目录运行 <code>python3 -m http.server 8123</code>，再访问 <code>http://127.0.0.1:8123/</code>。</div>
+            <ol>
+              <li><b>Windows</b>：双击项目根目录的 <code>start.bat</code>，会自动起服务并打开浏览器。</li>
+              <li><b>命令行</b>：在项目目录执行 <code>node serve.js</code>，再访问 <code>http://127.0.0.1:8123/</code>。</li>
+              <li><b>Python</b>：<code>python -m http.server 8123</code> 也能用，效果一样。</li>
+            </ol>
+            <div class="fh-note">页面本身不需要联网；部署到 GitHub Pages 等静态托管时同样正常。</div>
           </div>
         </div>
         <div class="ov ov-l" id="hud-p">15</div>
         <div class="ov ov-r" id="hud-e">15</div>
         <div id="chase-hud" hidden>
           <div class="chase-health" id="chase-self">
-            <div class="chase-health-label"><strong></strong><span></span></div>
+            <div class="chase-health-label"><strong></strong><small id="chase-flag-status" hidden>持有敌旗</small><span></span></div>
             <meter min="0" max="1" value="0" aria-label="自身生命"></meter>
           </div>
           <div class="chase-health" id="chase-target" hidden>
@@ -835,6 +789,7 @@
           </div>
         </div>
         <div class="camera-controls" role="group" aria-label="镜头">
+          <canvas id="battle-minimap" tabindex="0" title="点按或拖动小地图定位" aria-label="战场小地图，点按或拖动定位，也可用方向键移动镜头" hidden></canvas>
           <div class="camera-pan" id="camera-pan" role="group" aria-label="按当前视角平移" hidden>
             <button type="button" data-camera-pan="forward" aria-label="向前平移">↑ 前</button>
             <button type="button" data-camera-pan="left" aria-label="向左平移">← 左</button>
@@ -843,27 +798,33 @@
           </div>
           <div class="camera-actions">
             <button type="button" id="camera-overview">全图</button>
+            <button type="button" id="camera-home">己方出生点</button>
+            <div id="camera-rotate" role="group" aria-label="旋转镜头" hidden>
+              <button type="button" data-camera-rotate="-1" aria-label="向左旋转镜头 15 度">左转</button>
+              <button type="button" data-camera-rotate="1" aria-label="向右旋转镜头 15 度">右转</button>
+            </div>
             <button type="button" id="camera-perspective" aria-pressed="false" hidden>背后视角</button>
             <button type="button" id="camera-release" hidden>解除跟随</button>
             <button type="button" id="character-control" aria-pressed="false" hidden>控制角色</button>
+            <button type="button" id="battle-info-open" aria-haspopup="dialog" aria-controls="battle-info" aria-expanded="false">战况</button>
           </div>
         </div>
         <div id="viewhint">
+          <span id="camera-auto-status" role="status" hidden>自动跟随 · 镜头海拔保持不变，可手动调整 · </span>
           <span id="orbit-viewhint">
-            <span class="mouse-viewhint">左拖旋转 · 右拖或 WASD／方向键平移 · 滚轮缩放 · H 去向虚线</span>
-            <span class="touch-viewhint">单指旋转 · 双指缩放和平移</span>
+            <span class="mouse-viewhint">边缘／WASD／方向键／右键或中键拖动平移 · 左键拖动旋转 · 滚轮缩放 · 镜头过高或过低时，可上下拖动左键或缩放调整海拔 · <span id="order-line-hint">H 去向虚线</span></span>
+            <span class="touch-viewhint">单指平移 · 捏合缩放 · 按住左右键横拖转向</span>
           </span>
-          <span id="chase-viewhint" hidden>背后视角 · 点击选人 · Tab 切换附近敌人 · Esc 解除跟随</span>
+          <span id="chase-viewhint" hidden>
+            <span class="mouse-viewhint">背后视角 · 点击选人 · Tab 切换附近敌人 · Esc 解除跟随</span>
+            <span class="touch-viewhint">点画面中的角色选择目标</span>
+          </span>
         </div>
       </div>
       <div class="character-touch" id="character-touch" hidden>
-        <button type="button" id="character-joystick" aria-label="移动摇杆" tabindex="-1"><span aria-hidden="true"></span></button>
-        <div class="touch-targets" role="group" aria-label="跳跃和选目标">
-          <button type="button" id="character-jump">跳跃</button>
-          <button type="button" data-target="aim">选准星</button>
-          <button type="button" data-target="enemy">敌方</button>
-          <button type="button" data-target="ally">友方</button>
-          <button type="button" data-target="self">自身</button>
+        <button type="button" id="character-recenter" aria-label="回正镜头俯仰">回正</button>
+        <div id="character-stick" role="img" aria-label="移动摇杆">
+          <span class="stick-thumb"></span>
         </div>
       </div>
       <div id="character-panel" aria-label="角色控制" hidden>
@@ -871,23 +832,40 @@
           <span id="character-status"></span>
           <span id="character-message" role="status"></span>
         </div>
-        <div class="character-actions" role="group" aria-label="技能与坐骑">
+        <div class="character-actions" role="group" aria-label="技能与动作">
+          <button type="button" id="character-quick-target" data-target="enemy">敌方</button>
+          <button type="button" id="character-more" aria-controls="character-more-panel" aria-expanded="false">更多</button>
           <div id="character-skills" role="group" aria-label="主动技能"></div>
           <button type="button" id="character-mount">
             <span id="character-mount-name">召唤坐骑</span>
           </button>
+          <button type="button" id="character-jump">跳跃</button>
+          <div id="character-more-panel" role="group" aria-label="更多技能与动作" hidden>
+            <div class="touch-targets" role="group" aria-label="选目标">
+              <button type="button" data-target="enemy">敌方</button>
+              <button type="button" data-target="aim">选准星</button>
+              <button type="button" data-target="ally">友方</button>
+              <button type="button" data-target="self">自身</button>
+            </div>
+            <div id="character-extra-actions" role="group" aria-label="其他技能与动作"></div>
+          </div>
         </div>
         <div class="character-keys">WASD 移动 · 空格跳跃 · 右拖转向 · 左键选人 · 1–6 施放技能 · Tab 附近敌人 · Q 友方 · F 自身 · Esc 交还 AI</div>
       </div>
       <div id="bottom"></div>
     </div>
 
-    <div class="side">
+    <div class="side" id="battle-sidebar">
       <div class="panel" id="player-command-panel" hidden>
         <div class="ph">玩 家 指 挥</div>
         <div class="pc-row" id="pc-delegate-row" style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
           <button id="pc-delegate" type="button" style="flex:none; border-color:var(--gold); color:var(--gold);">指挥托管：开</button>
-          <span style="font-size:10px; color:#8a927a; line-height:1.4;">开启后部队默认由 AI 指挥官调度；团队框架与输入框仍可随时下达命令，玩家命令优先生效</span>
+          <span style="font-size:10px; color:#8a927a; line-height:1.4;">托管开启时，AI 调度未受令的部队。文字和团队框架指令优先，关闭托管后可点常用话术。</span>
+        </div>
+        <div class="pc-row">
+          <input id="pc-input" type="text" autocomplete="off" spellcheck="false" aria-label="文字指令"
+            placeholder="例：治疗 防守 铁匠铺 / 潜行 偷点 农场 / 5人 突击矿洞">
+          <button id="pc-send" type="button">下达</button>
         </div>
         <div id="raid-callouts" class="raid-callouts">
           <span class="cl-title">常用话术 · 一点即下达整句</span>
@@ -897,11 +875,6 @@
           <button type="button" data-callout="铁被开了，全员回防铁匠铺">全员回防铁</button>
           <button type="button" data-callout="全队来矿">全队来矿</button>
         </div>
-        <div class="pc-row">
-          <input id="pc-input" type="text" autocomplete="off" spellcheck="false"
-            placeholder="例：治疗 防守 铁匠铺 / 潜行 偷点 农场 / 5人 突击矿洞">
-          <button id="pc-send" type="button">下达</button>
-        </div>
         <div class="pc-tip">按职业 · 性格 · 人数选人（团队框架做不到的场景）｜ 一队~八队读真实编队 ｜ 打「help」看全部别名</div>
         <div id="pc-feed" class="pc-feed"></div>
       </div>
@@ -909,7 +882,11 @@
         <div class="ph">团 队 框 架<span class="sub"><button type="button" id="raid-toggle" class="raid-toggle">收起</button></span></div>
         <div id="raid-body">
           <div id="raid-grid" class="raid-grid"></div>
-          <div class="raid-tip">拖动头像编队 · 右键标题/空位=整队下令，右键头像=单人（覆盖队伍令），Alt+右键=整队<br>右键菜单底部「取消指令」：单人取消后跟随队伍令，队伍取消则全员自由 · 头像「单」= 有单独指令</div>
+          <div class="raid-tip">
+            <span class="raid-tip-mouse">拖动头像编队 · 右键队名或 Alt+右键头像给整队下令，右键头像给个人下令。</span>
+            <span class="raid-tip-touch">点队名给整队下令，点头像给个人下令。</span>
+            <br>头像上的「单」表示个人令。取消个人令后，队员回到有效的队伍令。
+          </div>
         </div>
       </div>
       <div class="panel" id="commander-panel">
@@ -938,7 +915,41 @@
       </div>
     </div>
   </div>
+  <section id="training" aria-labelledby="training-heading" hidden>
+    <header class="training-bar">
+      <h2 id="training-heading" tabindex="-1">新手训练</h2>
+      <div class="training-nav">
+        <button type="button" id="training-lessons" hidden>练习列表</button>
+        <button type="button" id="training-skip" hidden>跳过教程</button>
+        <button type="button" id="training-exit">返回战场</button>
+      </div>
+    </header>
+    <section id="training-menu" aria-label="选择练习" hidden>
+      <p id="training-menu-status" role="status"></p>
+      <div id="training-choices"></div>
+    </section>
+    <div id="training-goal" hidden>
+      <div id="training-progress" role="status"></div>
+      <p id="training-copy"></p>
+      <span id="training-timer" hidden></span>
+      <button type="button" id="training-hint-toggle" aria-expanded="false" aria-controls="training-copy">提示</button>
+      <button type="button" id="training-retry">重试本项</button>
+    </div>
+    <section id="training-command-panels" aria-label="指挥面板与战报" hidden></section>
+  </section>
 </div>
+
+<dialog id="battle-info" aria-labelledby="battle-info-heading">
+  <header>
+    <h2 id="battle-info-heading">战况</h2>
+    <button type="button" id="battle-info-close" autofocus>关闭</button>
+  </header>
+  <div class="battle-info-tabs" role="group" aria-label="战况内容">
+    <button type="button" data-info-tab="objective-panel" aria-pressed="true">战场目标</button>
+    <button type="button" data-info-tab="squad-panel" aria-pressed="false">部队名单</button>
+  </div>
+  <div id="battle-info-panels"></div>
+</dialog>
 
 <div id="raid-menu"></div>
 
@@ -965,6 +976,14 @@
   </div>
 </div>
 
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three/three.module.min.js",
+    "three/addons/": "./lib/three/addons/"
+  }
+}
+</script>
 <script src="data.js"></script>
 <script src="js/classic-equipment.js"></script>
 <script src="js/spec-equipment.js"></script>

@@ -8,7 +8,7 @@ const { Sim, CLASSES } = new Function(scripts.join('\n') + '\nconst Sim = create
 
 test('近战专精使用对应的武器和握法', () => {
   const grips = {
-    twoHanded: ['warrior', 'retpal', 'bdk'],
+    twoHanded: ['warrior', 'retpal', 'bdk', 'udk'],
     shield: ['pwar', 'hpal'],
     dual: ['fdk', 'ensham', 'assassin', 'subtlety', 'havoc', 'vengeance'],
     fists: ['wwmonk', 'mwmonk'],

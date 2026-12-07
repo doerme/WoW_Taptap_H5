@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three/three.module.min.js';
+import { makeMouthGeometry } from './animal-mouths.js';
 
 export function companionLunge(age) {
   return age >= 0 && age < 0.32 ? Math.sin(age * Math.PI / 0.32) : 0;
@@ -11,7 +12,12 @@ export function createPetModel({ color, scale = 1 } = {}) {
   const matCoat = new THREE.MeshLambertMaterial({ color: coat });
   const matDark = new THREE.MeshLambertMaterial({ color: dark });
   const matEye = new THREE.MeshBasicMaterial({ color: '#ffc575' });
-  const mats = [matCoat, matDark, matEye];
+  const matMuzzle = new THREE.MeshLambertMaterial({ color: dark, vertexColors: true });
+  const matChin = new THREE.MeshLambertMaterial({ color: coat, vertexColors: true });
+  const matMouth = new THREE.MeshLambertMaterial({ color: 0x3a2529, vertexColors: true });
+  const matNose = new THREE.MeshLambertMaterial({ color: 0x352729 });
+  const matFang = new THREE.MeshLambertMaterial({ color: 0xddd0b6 });
+  const mats = [matCoat, matDark, matEye, matMuzzle, matChin, matMouth, matNose, matFang];
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 7.6, 15), matCoat);
   body.position.set(0, 9.6, -1);
@@ -23,28 +29,36 @@ export function createPetModel({ color, scale = 1 } = {}) {
   chest.castShadow = true;
   grp.add(chest);
 
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(5, 0), matCoat);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(4.36, 1), matCoat);
   head.position.set(0, 14.8, 10);
   head.castShadow = true;
   grp.add(head);
 
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.3, 5.6), matDark);
-  muzzle.position.set(0, 13.2, 14.2);
+  const muzzle = new THREE.Mesh(makeMouthGeometry('muzzleUpper'), matMuzzle);
+  muzzle.position.set(0, 12.28, 11.3);
+  muzzle.scale.set(4.85, 4.1, 6.65);
   grp.add(muzzle);
 
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.2), matDark);
-  nose.position.set(0, 13.2, 17.2);
+  const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), matNose);
+  nose.position.set(0, 13.0, 17.58);
+  nose.scale.set(1.21, 0.54, 0.59);
   grp.add(nose);
 
   const jaw = new THREE.Group();
-  jaw.position.set(0, 12, 11.8);
-  const mandible = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 4.8), matCoat);
-  mandible.position.z = 2.4;
-  jaw.add(mandible);
+  jaw.position.copy(muzzle.position);
+  const mandible = new THREE.Mesh(makeMouthGeometry('muzzleLower'), matChin);
+  mandible.scale.copy(muzzle.scale);
+  const palate = new THREE.Mesh(mandible.geometry, matMouth);
+  palate.position.y = 0.39;
+  palate.scale.set(4.03, 2, 6.07);
+  jaw.add(mandible, palate);
   grp.add(jaw);
 
-  // 耳朵：两只小锥体，狼/猫的辨识度主要靠这个
   for (const side of [-1, 1]) {
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.91, 8), matFang);
+    fang.position.set(side * 1.23, 11.94, 16.05);
+    fang.rotation.x = Math.PI - 0.22;
+    grp.add(fang);
     const ear = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.2, 5), matDark);
     ear.position.set(side * 2.9, 18.2, 9.2);
     ear.rotation.z = -side * 0.22;
@@ -82,6 +96,107 @@ export function animatePetModel({ legs, jaw }, now, run, lunge = 0) {
     legs[i].rotation.x = THREE.MathUtils.lerp(gait, i < 2 ? -0.82 : 0.66, lunge);
   }
   jaw.rotation.x = 0.54 * lunge;
+}
+
+/* 邪DK食尸鬼：佝偻尸鬼，肋骨外露 + 前倾长臂 + 张颌骷髅头。
+   与猎人宠物同契约（grp/legs/jaw/mats），复用 animatePetModel 的跑动与扑咬动画。 */
+export function createGhoulModel({ color, scale = 1 } = {}) {
+  const grp = new THREE.Group();
+  const coat = new THREE.Color(color || '#A3E0DE');
+  const dark = coat.clone().multiplyScalar(0.58);
+  const bone = new THREE.Color('#E8E4D8');
+  const matCoat = new THREE.MeshLambertMaterial({ color: coat });
+  const matDark = new THREE.MeshLambertMaterial({ color: dark });
+  const matBone = new THREE.MeshLambertMaterial({ color: bone });
+  const matEye = new THREE.MeshBasicMaterial({ color: '#8CFFE8' });
+  const matMouth = new THREE.MeshLambertMaterial({ color: 0x2c2126, vertexColors: true });
+  const matClaw = new THREE.MeshLambertMaterial({ color: bone });
+  const mats = [matCoat, matDark, matBone, matEye, matMouth, matClaw];
+
+  /* 佝偻躯干：前倾的尸躯 */
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(7.6, 7.8, 12.4), matCoat);
+  torso.position.set(0, 11.6, 1.2);
+  torso.rotation.x = 0.34;
+  torso.castShadow = true;
+  grp.add(torso);
+
+  /* 外露肋骨：三节浅色横条 */
+  for (let i = 0; i < 3; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(7.9, 1.05, 1.5), matBone);
+    rib.position.set(0, 13.6 - i * 2.1, 4.4 - i * 1.7);
+    rib.rotation.x = 0.34;
+    grp.add(rib);
+  }
+  /* 背脊骨刺 */
+  for (let i = 0; i < 3; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.6, 4), matBone);
+    spike.position.set(0, 15.2 - i * 2.3, 1.2 - i * 3.1);
+    spike.rotation.x = 0.34 + Math.PI / 2;
+    grp.add(spike);
+  }
+
+  /* 骷髅头：前伸低垂 + 独立下颌（扑咬动画用） */
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(3.9, 1), matBone);
+  head.position.set(0, 14.2, 9.6);
+  head.castShadow = true;
+  grp.add(head);
+  const jaw = new THREE.Group();
+  jaw.position.set(0, 12.6, 10.4);
+  const mandible = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.5, 3.6), matBone);
+  mandible.position.z = 1.2;
+  jaw.add(mandible);
+  const maw = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.0, 3.2), matMouth);
+  maw.position.set(0, 0.8, 1.0);
+  jaw.add(maw);
+  grp.add(jaw);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.7), matEye);
+    eye.position.set(side * 1.9, 15.3, 12.2);
+    grp.add(eye);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 4), matDark);
+    horn.position.set(side * 2.4, 16.6, 8.0);
+    horn.rotation.z = -side * 0.5;
+    grp.add(horn);
+  }
+
+  /* 前倾长臂：垂在身前，末端双爪 */
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 4.3, 14.6, 4.2);
+    shoulder.rotation.x = 0.95;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 8.6, 2.0), matCoat);
+    upper.position.y = -4.0;
+    upper.castShadow = true;
+    shoulder.add(upper);
+    for (let c = 0; c < 2; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 4), matClaw);
+      claw.position.set((c - 0.5) * 1.3, -9.0, 0.4);
+      claw.rotation.x = Math.PI;
+      shoulder.add(claw);
+    }
+    grp.add(shoulder);
+    arms.push(shoulder);
+  }
+
+  /* 双腿：髋关节挂腿，跑动摆动（契约里 legs 数组给 animatePetModel） */
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 2.9, 8.4, -2.6);
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 5.6, 2.5), matCoat);
+    thigh.position.y = -2.6;
+    thigh.castShadow = true;
+    hip.add(thigh);
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 4.4, 1.9), matDark);
+    shin.position.set(0, -6.2, 0.7);
+    hip.add(shin);
+    grp.add(hip);
+    legs.push(hip);
+  }
+
+  grp.scale.setScalar(scale);
+  return { grp, legs, jaw, mats };
 }
 
 export function createGatePortal(colorHex, scale = 1) {

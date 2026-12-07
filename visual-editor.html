@@ -5,7 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>外观配置 · 战场指挥官</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="js/selection.css">
   <link rel="stylesheet" href="js/visual-editor.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three/three.module.min.js"
+    }
+  }
+  </script>
   <script defer src="data.js"></script>
   <script defer src="js/classic-equipment.js"></script>
   <script defer src="js/spec-equipment.js"></script>
@@ -149,8 +157,11 @@
           <label class="pose" id="gear-form-field" hidden>形态<select id="gear-form">
             <option value="battle">战场形态</option><option value="fitting">人形试穿</option>
           </select></label>
+          <label class="pose" id="model-gender-field" hidden>体型<select id="model-gender">
+            <option value="male">男性</option><option value="female">女性</option>
+          </select></label>
           <label class="pose" id="pose-field">动作<select id="pose">
-            <option value="idle">站立</option><option value="walk">行走</option>
+            <option value="idle">站立</option><option value="run">跑步</option><option value="walk">行走</option>
             <option value="cast">施法</option><option value="instant">瞬发施法</option><option value="strike">攻击</option>
             <option value="summon">召唤坐骑</option><option value="ride">骑乘</option>
           </select></label>

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Color, Matrix4, Scene, Vector3 } from '../lib/three/three.module.min.js';
+import { Color, Euler, Matrix4, Scene, Vector3 } from '../lib/three/three.module.min.js';
 import { projectileColors } from '../js/combat-fx.js';
 import equipment from '../js/equipment-appearances.js';
 import { defaultEquipment, UnitFigures } from '../js/unit-figures.js';
@@ -19,6 +19,18 @@ const draw = (figures, form, outfit, unit = {}, pose = {}) => figures.drawUnit(
   { form, yaw: 0, stride: 0, gait: 0, revivedAt: -Infinity, ...pose },
   1, 0, {}, outfit, true,
 );
+
+test('眼位镜头只跳过当前角色的模型批次，仍计算角色和坐骑的镜头位置', () => {
+  const figures = new UnitFigures(new Scene(), 1, { showIndicators: false });
+  const unit = { id: 1, cls: 'pwar', role: 'melee', side: 'p', x: 8, y: 20, mounted: true };
+  const state = { form: 'humanoid', yaw: 0.5, stride: 1, gait: 1, revivedAt: -Infinity };
+  reset(figures);
+  const hidden = figures.drawUnit(unit, state, 1, 10, {}, undefined, true, false, 0, false, () => false);
+  assert.ok(figures.meshes.every(mesh => mesh.count === 0));
+  const normal = figures.drawUnit(unit, state, 1, 10, {}, undefined, true, false, 0, false, () => true);
+  assert.deepEqual(hidden, normal);
+  assert.ok(figures.meshes.some(mesh => mesh.count > 0));
+});
 
 test('手光分别跟随两只手，随施法派系换色，并在施法结束后消失', () => {
   const figures = new UnitFigures(new Scene(), 1, { showIndicators: false });
@@ -119,6 +131,55 @@ function signature(figures) {
   ));
 }
 
+test('法袍的布面和饰边共用接缝，实例各自保留姿态和配色', () => {
+  const figures = new UnitFigures(new Scene(), 3, { showIndicators: false });
+  const actor = { cls: 'firemage', role: 'ranged' };
+  const outfit = equipment.resolve(equipment.specTemplateFor(actor.cls).slots);
+  const running = { stride: Math.PI / 3, gait: 1, run: 1 };
+  draw(figures, 'robe', outfit, actor, running);
+  draw(figures, 'robe', undefined, { ...actor, modelGender: 'female' });
+  draw(figures, 'robe', outfit, { ...actor, mounted: true });
+  draw(figures, 'humanoid', outfit, { ...actor, illusion: true });
+  draw(figures, 'robe', outfit, { ...actor, illusion: true }, running);
+
+  const morph = { morphTargetInfluences: Array(5) };
+  const weights = (mesh, index) => {
+    mesh.getMorphAt(index, morph);
+    return morph.morphTargetInfluences.slice();
+  };
+  const { robeCloth: cloth, robeTrim: trim } = figures.solid;
+  const clothVertices = new Set(cloth.geometry.index.array);
+  const rim = new Set([...trim.geometry.index.array].filter(index => clothVertices.has(index)));
+  assert.ok(rim.size > 8);
+  assert.equal(cloth.geometry.attributes.position, trim.geometry.attributes.position);
+  assert.equal(cloth.geometry.morphAttributes.position, trim.geometry.morphAttributes.position);
+  for (const mesh of [cloth, trim]) {
+    assert.equal(mesh.count, 3);
+    assert.equal(mesh.morphTexture.image.height, mesh.instanceMatrix.count);
+  }
+  assert.ok(weights(cloth, 0).slice(0, 2).every(weight => weight > 0));
+  assert.deepEqual(weights(cloth, 1), [0, 0, 0, 0, 0]);
+  assert.deepEqual(weights(cloth, 2), [0, 0, 0, 0, 1]);
+  for (let index = 0; index < cloth.count; index++) {
+    assert.deepEqual(weights(cloth, index), weights(trim, index));
+  }
+  assert.equal(figures.stealth.robeCloth.count, 1);
+  assert.deepEqual(weights(figures.stealth.robeCloth, 0), weights(cloth, 0));
+
+  const tint = new Color();
+  cloth.getColorAt(0, tint);
+  assert.equal(tint.getHex(), new Color(outfit.chest.color).getHex());
+  trim.getColorAt(0, tint);
+  assert.equal(tint.getHex(), new Color(outfit.chest.trim).getHex());
+  cloth.getColorAt(1, tint);
+  assert.equal(tint.getHex(), new Color(CLASSES.firemage.color).getHex());
+
+  reset(figures);
+  draw(figures, 'humanoid', outfit, actor);
+  assert.equal(cloth.count, 0);
+  assert.equal(trim.count, 0);
+});
+
 test('全部目录外观可绘制，同槽同类具有不同的实例几何', () => {
   const figures = new UnitFigures(new Scene(), 1, { showIndicators: false, forceEquipmentDetail: true });
   const groups = new Map();
@@ -218,7 +279,8 @@ test('满套混搭、挥击、展翼和骑乘可在实例批次内绘制', () =>
       const actualForm = unitForm({ ...unit, ...action }, 1, { form });
       reset(figures);
       for (let i = 0; i < capacity; i++) {
-        const pose = draw(figures, actualForm, outfit, { ...unit, ...action, id: i + 1 }, { stride: 1.3, gait: 1 });
+        const modelGender = i % 2 ? 'female' : 'male';
+        const pose = draw(figures, actualForm, outfit, { ...unit, ...action, id: i + 1, modelGender }, { stride: 1.3, gait: 1 });
         assert.ok(Number.isFinite(pose.y) && pose.top > pose.y);
         if (action.mounted) assert.ok(pose.top >= 30 + riderLift(actualForm, {}) - 1.15);
       }
@@ -313,6 +375,176 @@ test('施法、召唤和骑乘把武器绘制一次并挂在对应的背部或�
     sockets.length = 0;
     draw(figures, form, outfit, { mountCastUntil: 1, spellPoseUntil: 1 });
     assert.ok(sockets.some(({ parent, y }) => parent !== figures.root.matrix || y < 17.8));
+  }
+});
+
+test('法系法杖随角色背部移动，双手仍可摆动和施法', () => {
+  const figures = new UnitFigures(new Scene(), 1, { showIndicators: false });
+  const { biped: pose } = figures;
+  const place = pose.place.bind(pose);
+  const sockets = [];
+  const wrists = [];
+  pose.place = (name, parent, x, y, z, ...rotation) => {
+    const matrix = place(name, parent, x, y, z, ...rotation);
+    if (name === 'weapon') sockets.push({ parent, y, z, rotation });
+    if (name === 'wrist') wrists.push(new Vector3().setFromMatrixPosition(matrix));
+    return matrix;
+  };
+  const render = (cls, outfit, action, stance) => {
+    reset(figures);
+    sockets.length = 0;
+    wrists.length = 0;
+    const unit = { cls, role: CLASSES[cls].role, ...action };
+    draw(figures, unitForm(unit, 1, {}), outfit, unit, stance);
+    assert.equal(sockets.length, 1, cls);
+  };
+  const outfits = [
+    ['firemage', undefined],
+    ['firemage', { mainHand: 'wow-22631', back: 'wow-15138' }],
+    ...['firemage', 'mwmonk', 'devastation'].map(cls => [cls, equipment.specTemplateFor(cls).slots]),
+  ];
+  const strike = { weaponStrike: { time: 1, hand: 1, yaw: 0 } };
+  for (const [cls, slots] of outfits) {
+    const outfit = equipment.resolve(slots);
+    render(cls, outfit);
+    const rest = sockets[0];
+    const restHand = wrists[1];
+    assert.equal(rest.parent, figures.root.matrix, cls);
+    assert.ok(rest.y > 16 && rest.z < -3.5 && rest.rotation[1] < -0.5, cls);
+    assert.ok(restHand.z < 2, cls);
+    for (const run of [0, 1]) {
+      render(cls, outfit, {}, { stride: Math.PI / 2, gait: 1, run });
+      assert.deepEqual(sockets[0], rest, cls);
+      assert.ok(wrists[1].distanceTo(restHand) > 1, cls);
+    }
+    for (const [action, glowCount] of [
+      [{ castKind: 'attack' }, 2],
+      [{ spellPoseUntil: 1.1 }, 1],
+      [strike, 0],
+      [{ mounted: true }, 0],
+      [{ state: 'food' }, 0],
+    ]) {
+      render(cls, outfit, action);
+      assert.equal(sockets[0].parent, figures.root.matrix, cls);
+      assert.ok(sockets[0].z < -3.5, cls);
+      assert.equal(figures.handGlows.count, glowCount, cls);
+    }
+  }
+  const brewStaff = equipment.resolve(equipment.specTemplateFor('bmonk').slots);
+  render('bmonk', brewStaff);
+  assert.equal(sockets[0].parent, pose.bones.wrist.matrixWorld);
+  render('bmonk', brewStaff, strike);
+  assert.equal(sockets[0].parent, figures.root.matrix);
+  assert.ok(sockets[0].z > 0);
+});
+
+const weaponTip = matrix => new Vector3(0, 1, 0).transformDirection(matrix);
+const weaponFace = matrix => new Vector3(0, 0, 1).transformDirection(matrix);
+
+function assertReadyWeaponPose(matrix, side, cls) {
+  const axis = weaponTip(matrix);
+  const elevation = Math.atan2(axis.y, Math.hypot(axis.x, axis.z));
+  const inwardYaw = Math.atan2(-side * axis.x, axis.z);
+  assert.ok(Math.abs(elevation - Math.PI / 6) < 0.02, cls);
+  assert.ok(Math.abs(inwardYaw - 0.12) < 0.02, cls);
+  const face = weaponFace(matrix);
+  assert.ok(face.x < -0.98 && Math.abs(face.y) < 0.02, cls);
+}
+
+test('各持盾专精的主手刀面朝左，随挥击切换姿势', () => {
+  const figures = new UnitFigures(new Scene(), 1, { showIndicators: false });
+  const { biped: pose } = figures;
+  const place = pose.place.bind(pose);
+  const sockets = [];
+  pose.place = (name, parent, ...args) => {
+    const matrix = place(name, parent, ...args);
+    if (name === 'weapon') sockets.push({ parent, matrix: matrix.clone() });
+    return matrix;
+  };
+  const loadouts = [
+    ...['pwar', 'ppal', 'hpal'].map(cls => [cls, undefined]),
+    ...['pwar', 'ppal', 'hpal', 'rstsham'].map(cls => [cls, equipment.specTemplateFor(cls).slots]),
+    ['pwar', { mainHand: 'miststeel-axe', offHand: 'amberlight-shield' }],
+    ['elsham', { mainHand: 'amberlight-mace', offHand: 'amberlight-shield' }],
+  ];
+  for (const [cls, slots] of loadouts) {
+    const unit = { cls, role: CLASSES[cls].role };
+    const form = unitForm(unit, 1, {});
+    const outfit = equipment.resolve(slots);
+    assert.equal((outfit?.weaponLoadout ?? defaultEquipment(unit, form)).grip, 'shield', cls);
+    const drawPose = (action, stance) => {
+      reset(figures);
+      sockets.length = 0;
+      draw(figures, form, outfit, { ...unit, ...action }, stance);
+      assert.equal(sockets.length, 2, cls);
+      return sockets;
+    };
+    const heldWeaponMatrix = (action, stance) => {
+      const [shield, weapon] = drawPose(action, stance);
+      assert.equal(shield.parent, pose.bones.elbow.matrixWorld);
+      assert.equal(weapon.parent, pose.bones.wrist.matrixWorld);
+      const toBody = figures.root.matrix.clone().invert();
+      const face = new Vector3(0, 0, 1).transformDirection(toBody.clone().multiply(shield.matrix));
+      assert.ok(face.x < -0.75 && face.z > 0.3, cls);
+      return toBody.multiply(weapon.matrix);
+    };
+    const resting = heldWeaponMatrix({});
+    assertReadyWeaponPose(resting, 1, cls);
+    for (const stride of [-Math.PI / 2, Math.PI / 2]) {
+      assertReadyWeaponPose(heldWeaponMatrix({}, { stride, gait: 1, yaw: 1.5 }), 1, cls);
+    }
+    const strike = time => heldWeaponMatrix({ weaponStrike: { time, hand: 1, yaw: 0 } });
+    const peak = strike(1);
+    const strikeRotation = new Matrix4().makeRotationFromEuler(new Euler(2.6, 0, -0.24 + 0.25 * 0.68, 'YXZ'));
+    const previousPeak = figures.root.matrix.clone().invert().multiply(pose.bones.wrist.matrixWorld).multiply(strikeRotation);
+    assert.ok(weaponTip(peak).distanceTo(weaponTip(previousPeak)) < 1e-6, cls);
+    assert.ok(weaponFace(peak).distanceTo(weaponFace(previousPeak)) < 1e-6, cls);
+    assert.ok(weaponTip(strike(0.86)).angleTo(weaponTip(resting)) < weaponTip(peak).angleTo(weaponTip(resting)), cls);
+    assertReadyWeaponPose(strike(0.69), 1, cls);
+
+    const [weapon, shield] = drawPose({ state: 'food' });
+    assert.equal(weapon.parent, figures.root.matrix);
+    assert.equal(shield.parent, figures.root.matrix);
+    assert.ok(new Vector3().setFromMatrixPosition(weapon.matrix).x > 5, cls);
+    assert.ok(new Vector3(0, 15, 0).applyMatrix4(weapon.matrix).y > 0, cls);
+    assert.ok(new Vector3().setFromMatrixPosition(shield.matrix).z < -3.5);
+    assert.ok(new Vector3(0, 0, 1).transformDirection(shield.matrix).z < -0.9);
+
+    assertReadyWeaponPose(heldWeaponMatrix({}), 1, cls);
+  }
+});
+
+test('单持和双持武器在走跑、转身时保持握点，尖端朝前上方且刀面朝左', () => {
+  const figures = new UnitFigures(new Scene(), 1, { showIndicators: false });
+  const { biped: pose } = figures;
+  const place = pose.place.bind(pose);
+  const sockets = [];
+  pose.place = (name, parent, x, y, z, ...rotation) => {
+    const matrix = place(name, parent, x, y, z, ...rotation);
+    if (name === 'weapon') {
+      assert.equal(parent, pose.bones.wrist.matrixWorld);
+      const side = Math.sign(x);
+      assert.deepEqual([x, y, z], [side * 0.27, -0.22, 0.41]);
+      const local = figures.root.matrix.clone().invert().multiply(matrix);
+      sockets.push({ side, matrix: local });
+    }
+    return matrix;
+  };
+  const stances = [{}, { yaw: Math.PI }, ...[-Math.PI / 2, Math.PI / 2].flatMap(stride =>
+    [0, 1].map(run => ({ stride, gait: 1, run, yaw: Math.PI / 2 })))];
+  for (const [cls, sides] of [
+    ['outlaw', [1]],
+    ['fdk', [-1, 1]],
+    ['ensham', [-1, 1]],
+  ]) {
+    const outfit = equipment.resolve(equipment.specTemplateFor(cls).slots);
+    for (const stance of stances) {
+      reset(figures);
+      sockets.length = 0;
+      draw(figures, 'humanoid', outfit, { cls, role: CLASSES[cls].role }, stance);
+      assert.deepEqual(sockets.map(({ side }) => side), sides, cls);
+      for (const { side, matrix } of sockets) assertReadyWeaponPose(matrix, side, cls);
+    }
   }
 });
 

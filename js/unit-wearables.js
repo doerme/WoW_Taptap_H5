@@ -91,7 +91,7 @@ export function drawLegArmor(rig, batch, hip, knee, item, dragon, robe) {
     }
   }
   // For robes only the lower edges extend beyond the hem.
-  rig.drawPart(batch, knee, 'panel', item.color, 0, robe ? -3.55 : -1.86, depth * 0.8,
+  rig.drawPart(batch, knee, 'panel', item.color, 0, robe ? -3.55 : -1.86, depth * (robe ? 0.66 : 0.8),
     span * 0.85, (robe ? 1.74 : 3.71) * length, 0.75);
   if (!robe) {
     rig.drawPart(batch, knee, trim === 'point' ? 'blade' : 'panel', item.trim,

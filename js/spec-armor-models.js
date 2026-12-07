@@ -288,15 +288,16 @@ export function drawSpecLegs(rig, batch, hip, knee, item, dragon, robe) {
   const materials = gearPalette(item);
   const span = (dragon ? 2.21 : 2.94) * item.geometry.width;
   const height = kit.shoulder === 'sunburst' || kit.shoulder === 'claws' || kit.shoulder === 'petals' ? 4.39 : 3.94;
-  const z = dragon ? 1.45 : 1.82;
+  const z = dragon ? 1.45 : robe ? 1.24 : 1.82;
   const y = robe ? -3.5 : -1.92;
   if (!robe) rig.drawPart(batch, hip, 'gearKite', materials.shade, 0, -2.41, z, span, 3.81, 0.71, -0.08);
-  rig.drawPart(batch, knee, 'gearKite', item.color, 0, y, z, span * 0.93, robe ? height * 0.51 : height, 0.93);
+  rig.drawPart(batch, knee, 'gearKite', item.color, 0, y, z, span * (robe ? 0.80 : 0.93), robe ? height * 0.51 : height, 0.93);
   if (rig.equipmentDetail) {
     drawGearParts(rig, batch, knee, materials, emblems[kit.emblem], 1, robe ? 0.47 : span * 0.36, 0, y + 0.45, z + 0.51);
     rig.drawPart(batch, knee, 'gearEdge', materials.trim, 0, y - (robe ? 0.61 : 1.16), z + 0.38,
       span * 0.57, 0.91, 0.37, 0, kit.cape === 'split' ? -0.16 : 0.12);
-    if (!dragon) rig.drawPart(batch, knee, 'panel', materials.shade, 0, -4.12, 0.75, 2.9, 0.58, 3.7);
+    if (!dragon) rig.drawPart(batch, knee, 'panel', materials.shade, 0, -4.12, 0.75,
+      robe ? 2.36 : 2.9, 0.58, robe ? 2.65 : 3.7);
   }
 }
 

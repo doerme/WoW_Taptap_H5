@@ -123,9 +123,9 @@ test('战歌敌方持旗者优先于多线和残血补刀，霜狼军资任务�
   const low = add(sim, 'discpriest', 'e', 'steady', { x: x + 10, y, floor: null, hp: 5 });
   sim.flags.p.carrier = carrier;
   assert.equal(Canyon.pickEnemy(sim, marksman, { kind: 'intercept' }), carrier);
-  sim.shoot(marksman, carrier);
+  sim.shoot(marksman, carrier, { s: CLASSES.markhunter.skills.attacks[1], burst: false });   // 多重射击：瞬发弹
   assert.equal(sim.shots.at(-1).tgt, carrier);
-  assert.equal(sim.shots.at(-1).skill.name, '瞄准射击');
+  assert.equal(sim.shots.at(-1).skill.name, '多重射击');
   sim.addDot(carrier, CLASSES.bdruid.skills.attacks[0], balance);
   low.hp = low.maxHp;
   assert.equal(sim.chooseSkill(balance, carrier).target, undefined);
@@ -158,4 +158,26 @@ test('战歌和霜狼实际按专精调度岗位，并保留原有小队容量',
   assert.ok(defenders.every(unit => unit.frostOrder.label.startsWith('驻守')));
   assert.equal(ranger.frostOrder.point.kind, 'mine');
   assert.equal(new Set(healers.map(unit => unit.frostOrder.point)).size, healers.length);
+});
+
+test('复生（平衡德）：20 码友方阵亡 2 秒后战复，充能每局一次且自身阵亡不消耗', () => {
+  const sim = setup(createCanyonRules());
+  const druid = add(sim, 'bdruid', 'p', 'steady', { x: 300, y: 300 });
+  const victim = add(sim, 'warrior', 'p', 'steady', { x: 320, y: 300 });
+  const far = add(sim, 'warrior', 'p', 'steady', { x: 700, y: 700 });
+  sim.kill(victim, null);
+  victim.respawnAt = sim.t + 60;                     // 墓地重生排远，验证战复先到
+  assert.ok(sim._pendingRez.length === 1, '近处阵亡挂战复单');
+  assert.equal(sim._pendingRez[0].unit, victim);
+  sim.kill(far, null);
+  assert.ok(!sim._pendingRez.some(rz => rz.unit === far), '20 码外不响应');
+  sim.step(0.05); sim.step(0.05);
+  sim.t += 2.1;
+  for (let i = 0; i < 4; i++) sim.step(0.05);
+  assert.ok(!victim.dead, '2 秒后战场复活');
+  assert.ok(druid.rezUsed, '充能消耗');
+  assert.ok(Math.hypot(victim.x - druid.x, victim.y - druid.y) < 30, '复活在德鲁伊身边');
+  const again = add(sim, 'warrior', 'p', 'steady', { x: 320, y: 300 });
+  sim.kill(again, null);
+  assert.ok(!sim._pendingRez.some(rz => rz.unit === again), '充能已用不再战复');
 });

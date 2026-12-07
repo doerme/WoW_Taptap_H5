@@ -39,13 +39,15 @@ function use(sim, actor, id, target) {
   sim.updateUnit(actor, 1 / 60);
 }
 
-test('每个专精的六个主动技能可从接管入口施放并触发已配特效', () => {
+test('每个专精的全部主动技能可从接管入口施放并触发已配特效（数量=设计拍板值）', () => {
+  /* 主动技数量由设计拍板决定，不默认补齐：默认 6 键，邪DK（udk）拍板 5 键。 */
+  const DECIDED_SKILL_COUNTS = { udk: 5 };
   const expectedSlots = ['attacks', 'heal', 'burst', 'survival', 'tactical', 'interrupt', 'support',
     'mobility', 'mitigate', 'taunt', 'breath', 'fur', 'springTotem'];
   for (const cls of CLASS_ORDER) {
     const initial = setup(cls);
     const entries = initial.sim.controlSkills(initial.actor);
-    assert.equal(entries.length, 6, cls);
+    assert.equal(entries.length, DECIDED_SKILL_COUNTS[cls] ?? 6, cls);
     assert.equal(entries.length, expectedSlots.flatMap(slot => CLASSES[cls].skills?.[slot] || []).length, cls);
     assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length, cls);
     for (const { id, skill, target, slot } of entries) {
@@ -113,11 +115,9 @@ function castAndResolve(sim, actor, id, target) {
   sim.updateShots(1);
 }
 
-test('压制、审判与瞄准射击的强化在原目标的对应终结技命中时消耗', () => {
+test('压制强化在原目标的对应终结技命中时消耗', () => {
   for (const [cls, lead, follow] of [
     ['warrior', 'attacks:压制', 'attacks:致死打击'],
-    ['retpal', 'attacks:审判', 'attacks:裁决'],
-    ['markhunter', 'burst', 'attacks:奥术射击'],
   ]) {
     const { sim, actor, enemy } = setup(cls);
     const otherEnemy = sim.add('e', 'melee', 'steady', null, 'warrior');
@@ -133,8 +133,26 @@ test('压制、审判与瞄准射击的强化在原目标的对应终结技命�
   }
 });
 
+test('射击猎百发百中窗口：读条瞬发', () => {
+  const { sim, actor, enemy } = setup('markhunter');
+  use(sim, actor, 'burst');                          // 手动开窗不受 AI 集火门槛约束
+  assert.equal(actor.trueshotT, sim.t + CLASSES.markhunter.skills.burst.burstT);
+  actor.cd = 0;                                      // 过开窗公共 CD（测试跳帧跳表），仍在 10s 窗口内
+  use(sim, actor, 'attacks:瞄准射击', enemy);        // 窗口内读条瞬发
+  assert.ok(!actor.castKind);                        // 没有进入读条状态
+  assert.equal(sim.control.message, '瞄准射击');
+  for (let i = 0; i < 8; i++) {                      // 弹道飞行结算
+    sim.updateUnit(actor, 1 / 60);
+    sim.updateShots(1 / 60);
+  }
+  assert.ok(enemy.hp < enemy.maxHp || sim.shots.length);
+});
+
 test('神圣震击触发一次瞬发圣光闪现，治疗链读取首跳目标上的本方激流', () => {
   const paladin = setup('hpal');
+  /* 闪现三态：满能优先升格神光术。要验证震击触发窗（圣光术），
+     先把圣能清掉，保证走的 hp1 分支。 */
+  paladin.actor.rage = 0;
   castAndResolve(paladin.sim, paladin.actor, 'burst', paladin.ally);
   assert.ok(paladin.actor.swiftHealT > paladin.sim.t);
   castAndResolve(paladin.sim, paladin.actor, 'heal', paladin.ally);
@@ -157,13 +175,21 @@ test('惩戒骑按人数选择圣能终结技，敏锐贼可在暗影之舞中�
   const paladin = setup('retpal');
   const paladinSkills = CLASSES.retpal.skills;
   paladin.actor.rage = 3;
-  assert.equal(paladin.sim.chooseSkill(paladin.actor, paladin.enemy).s.name, '裁决');
-  const extra = paladin.sim.add('e', 'melee', 'steady', null, 'warrior');
-  Object.assign(extra, { x: paladin.enemy.x, y: paladin.enemy.y + 12 });
-  assert.equal(paladin.sim.chooseSkill(paladin.actor, paladin.enemy).s, paladinSkills.burst);
+  // v3：大招神罚天降 CD 好就优先（不吃圣能）
+  assert.equal(paladin.sim.chooseSkill(paladin.actor, paladin.enemy).s.name, '神罚天降');
+  paladin.actor.burstCd = paladin.sim.t + 40;
+  // 风暴是唯一耗能口（无 CD，纯资源门槛）：攒满 3 圣能就放，单目标触发圣光裁决 +0.75
+  assert.equal(paladin.sim.chooseSkill(paladin.actor, paladin.enemy).s.name, '神圣风暴');
+  // 圣能不满 → 攒能键，风暴不抢
+  paladin.actor.rage = 2;
+  assert.notEqual(paladin.sim.chooseSkill(paladin.actor, paladin.enemy).s.name, '神圣风暴');
+  paladin.actor.rage = 3;
+  castAndResolve(paladin.sim, paladin.actor, 'attacks:神圣风暴', paladin.enemy);
+  assert.equal(paladin.actor.rage, 0);  // 风暴耗 3
   paladin.actor.burstCd = 0;
+  paladin.actor.rage = 3;
   castAndResolve(paladin.sim, paladin.actor, paladinSkills.burst.visualId, paladin.enemy);
-  assert.equal(paladin.actor.rage, 0);
+  assert.equal(paladin.actor.rage, 3);  // 神罚不吃圣能
 
   const { sim, actor, enemy } = setup('subtlety');
   actor.rage = 0;
@@ -192,7 +218,7 @@ test('火球术接火焰冲击后瞬发炎爆，目标复活后原有炽热连�
   assert.ok(sim.fx.some(fx => fx.kind === 'aoe' && fx.fxSkill === 'burst'));
 });
 
-test('寒冰箭命中获得冰刺，五枚冰刺才能施放冰川尖刺', () => {
+test('寒冰箭命中获得冰刺，三枚冰刺就能施放冰川尖刺', () => {
   const { sim, actor, enemy } = setup('frostmage');
   actor.rage = 0;
   actor.rageMax = CLASSES.frostmage.skills.resource.max;
@@ -203,7 +229,7 @@ test('寒冰箭命中获得冰刺，五枚冰刺才能施放冰川尖刺', () =>
   castAndResolve(sim, actor, 'attacks:寒冰箭', enemy);
   assert.equal(actor.rage, 0);
   enemy.immuneT = 0;
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 3; i++) {
     castAndResolve(sim, actor, 'attacks:寒冰箭', enemy);
     assert.equal(actor.rage, i);
   }
@@ -518,10 +544,10 @@ test('错误目标、射程、遮挡、隐身、资源与冷却均阻止施放',
 test('沉默阻止法术，仍可使用瞬发物理射击', () => {
   const { sim, actor, enemy } = setup('markhunter');
   actor.silenceT = sim.t + 5;
-  use(sim, actor, 'attacks:奥术射击', enemy);
-  assert.equal(sim.control.message, '沉默中');
-  use(sim, actor, 'attacks:稳固射击', enemy);
-  assert.equal(sim.shots.at(-1).tgt, enemy);
+  use(sim, actor, 'attacks:瞄准射击', enemy);
+  assert.equal(sim.control.message, '沉默中');   // 奥术伤害的重炮读条被沉默拦
+  use(sim, actor, 'attacks:多重射击', enemy);
+  assert.equal(sim.shots.at(-1).tgt, enemy);     // 物理弹幕不受沉默影响
 });
 
 test('方向引导无需目标，移动取消后保留已经命中的伤害并停止后续跳数', () => {
@@ -585,6 +611,7 @@ test('入局角色跟随改派的墓地，连续阵亡和同帧复活均可恢�
   const { sim, actor, ally } = setup();
   sim.releaseControl();
   const element = Object.assign(new EventTarget(), {
+    hidden: true,
     classList: { toggle() {} },
     querySelectorAll: () => [],
     setAttribute() {},
@@ -592,7 +619,8 @@ test('入局角色跟随改派的墓地，连续阵亡和同帧复活均可恢�
     focus() {},
   });
   element.parentElement = element;
-  const doc = Object.assign(new EventTarget(), { defaultView: new EventTarget(), querySelector: () => element });
+  const win = Object.assign(new EventTarget(), { matchMedia: () => new EventTarget() });
+  const doc = Object.assign(new EventTarget(), { defaultView: win, querySelector: () => element });
   const container = Object.assign(new EventTarget(), { ownerDocument: doc, classList: element.classList });
   const camera = new PerspectiveCamera();
   camera.position.set(0, 300, 400);
@@ -645,6 +673,41 @@ test('入局角色跟随改派的墓地，连续阵亡和同帧复活均可恢�
     assert.equal(actor.mountCastUntil, 0);
     assert.equal(battleCamera.chaseUnit(sim, () => assert.fail('复活后应跟随入局角色')), actor);
   }
+});
+
+test('触屏转向只应用超过起拖阈值的位移，拖拽结束不选中目标', () => {
+  const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} });
+  const control = { yaw: 0, pitch: 0 };
+  const taps = [];
+  const controls = Object.assign(Object.create(CharacterControls.prototype), {
+    canvas, actor: {}, sim: { control, aimControl: (yaw, pitch) => Object.assign(control, { yaw, pitch }) },
+    canSelect: () => true, selectFromInput: (kind, event) => taps.push([kind, event.clientX, event.clientY]),
+  });
+  controls.bindAim();
+  const touch = (type, clientX, clientY, timeStamp = 0) => {
+    const event = Object.assign(new Event(type), { pointerType: 'touch', pointerId: 1, clientX, clientY, button: 0 });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    canvas.dispatchEvent(event);
+  };
+
+  touch('pointerdown', 100, 100);
+  touch('pointermove', 106, 100);
+  assert.equal(control.yaw, 0);
+  touch('pointermove', 109, 100);
+  assert.ok(Math.abs(control.yaw + 0.0075) < 1e-12);
+  touch('pointermove', 119, 110);
+  assert.ok(Math.abs(control.yaw + 0.0825) < 1e-12);
+  assert.ok(Math.abs(control.pitch + 0.036) < 1e-12);
+  touch('pointerup', 119, 110);
+  assert.deepEqual(taps, []);
+
+  touch('pointerdown', 120, 120);
+  touch('pointerup', 124, 120);
+  assert.deepEqual(taps, [['aim', 124, 120]]);
+
+  touch('pointerdown', 120, 120);
+  touch('pointerup', 120, 120, 700);
+  assert.equal(taps.length, 1);
 });
 
 test('接管单位可在阿拉希站定开旗，移动后取消', () => {

@@ -66,6 +66,7 @@ var Cv = {
 
     // 中央水域 + 岛（先铺水，台地才能压在岛岸上面）
     this.paintWater(g);
+    this.paintFarmChannel(g);
 
     // 高地台地
     this.paintHighs(g);
@@ -74,7 +75,7 @@ var Cv = {
     for (const a of BRIDGE_APPROACH) this.paintApproach(g, a);
 
     // 两座桥：桥面要先压到岛岸上，看着才是「爬上去」
-    for (const b of BRIDGES) this.paintBridge(g, b);
+    for (const b of BRIDGES) if (!b.channel) this.paintBridge(g, b);
 
     // 道路：按整条路画，接头处才有连续的转角
     g.lineCap = 'round';
@@ -93,6 +94,7 @@ var Cv = {
     strokePaths(10, 'rgba(126,105,68,.40)');
     strokePaths(3.4, 'rgba(176,152,102,.16)');
     g.lineJoin = 'miter';
+    this.paintBridge(g, FARM_MINE_BRIDGE);
 
     // 坡道压在路上面：土坡才是这段路的实体，路只是它旁边的一条土痕
     for (const r of RAMPS) this.paintRamp(g, r);
@@ -220,7 +222,7 @@ var Cv = {
     const W = WATER, N = 132;
     for (let i = 0; i <= N; i++) {
       const t = (i / N) * Math.PI * 2;
-      const w = seed === 0.7 ? waterOutline(t) : wobble(t, seed, 0.42);
+      const w = seed === 0.7 ? waterOutline(t) : islandOutline(t);
       const x = W.cx + Math.cos(t) * a * w;
       const y = W.cy + Math.sin(t) * b * w;
       if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
@@ -233,7 +235,6 @@ var Cv = {
     const N = 108;
     for (let i = 0; i <= N; i++) {
       const t = (i / N) * Math.PI * 2;
-      const w = wobble(t, h.seed, h.amp);
       let k = sc;
       // 内缩比例也在起伏，崖壁宽窄不匀，才不会像一圈堤坝
       if (sc < 0.999) {
@@ -241,7 +242,7 @@ var Cv = {
         // 以前混了个 7.3 倍频，内轮廓会拉出尖角和缺口，看着像被啃掉一块
         k = sc * (1 + 0.055 * Math.cos(t * 4 + h.seed * 1.7) + 0.03 * Math.cos(t * 6 + h.seed));
       }
-      const radius = w * k * terrainRimScale(t, h);
+      const radius = k * terrainOutline(t, h);
       const x = h.cx + Math.cos(t) * h.ra * radius;
       const y = h.cy + Math.sin(t) * h.rb * radius;
       if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
@@ -515,6 +516,27 @@ var Cv = {
     }
   },
 
+  paintFarmChannel(g) {
+    const banks = Array.from({ length: 73 }, (_, i) => {
+      const x = FARM_CHANNEL_START + (FARM_CHANNEL_END - FARM_CHANNEL_START) * i / 72;
+      const { y, half, cap } = farmChannelAt(x);
+      return { x, y, width: half * Math.sqrt(1 - cap * cap) };
+    });
+    g.save();
+    g.beginPath();
+    g.moveTo(banks[0].x, banks[0].y - banks[0].width);
+    for (const { x, y, width } of banks.slice(1)) g.lineTo(x, y - width);
+    for (const { x, y, width } of banks.slice().reverse()) g.lineTo(x, y + width);
+    g.closePath();
+    const tint = g.createLinearGradient(FARM_CHANNEL_START, 0, FARM_CHANNEL_START + 78, 0);
+    tint.addColorStop(0, 'rgba(43,100,105,0)');
+    tint.addColorStop(0.7, '#2b626a');
+    tint.addColorStop(1, '#326a70');
+    g.fillStyle = tint;
+    g.fill();
+    g.restore();
+  },
+
   paintWater(g) {
     const W = WATER;
 
@@ -671,7 +693,7 @@ var Cv = {
     let dx = b.x2 - b.x1, dy = b.y2 - b.y1;
     let len = Math.hypot(dx, dy);
     let ang = Math.atan2(dy, dx);
-    const hw = BRIDGE_HALF;
+    const hw = b.half;
 
     /* 桥不能画到岸线就停：引桥要一直爬到台地内侧，
        不然看着是「桥浮在水上、人凭空上了岛」。 */
@@ -692,7 +714,7 @@ var Cv = {
 
     /* 桥头栈台：逻辑上桥头有一小块干地（不然从侧面过来差一步就判成下水），
        画一块砂石滩把它交代清楚，别让人看着像在水面上走。 */
-    const padR = BRIDGE_HALF + 14;
+    const padR = b.half + 14;
     const pg0 = g.createRadialGradient(-4, 0, 4, -4, 0, padR);
     pg0.addColorStop(0, 'rgba(150,140,104,.26)');
     pg0.addColorStop(0.65, 'rgba(132,124,92,.15)');

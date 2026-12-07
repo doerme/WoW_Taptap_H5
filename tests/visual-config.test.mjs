@@ -11,7 +11,7 @@ import { Group } from '../lib/three/three.module.min.js';
 import { SceneSpellEffects, TYPHOON_DURATION } from '../js/scene-spell-fx.js';
 import { formAppearance, formHeight, unitForm } from '../js/unit-forms.js';
 import { assignEquipment, skillModelAppearance } from '../js/visual-config.js';
-import { createGatePortal, createPetModel, createTotemModel, disposeSummonModel } from '../js/summon-models.js';
+import { animatePetModel, createGatePortal, createGhoulModel, createPetModel, createTotemModel, disposeSummonModel } from '../js/summon-models.js';
 
 const scripts = ['data.js', 'arathi-terrain.js', 'sim.js', 'arathi.js']
   .map(file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
@@ -36,8 +36,8 @@ test('3.3.5a 技能和物品参考对应现有目录，按职业区分同名技�
   assert.equal(wotlkSpells['战士']['嘲讽'].spellId, 355);
   assert.equal(wotlkSpells['德鲁伊']['嘲讽'].spellId, 6795);
   assert.deepEqual(wotlkSpells['法师']['火球术'], { spellId: 42833, castMs: 3500, rangeYards: [0, 35] });
-  assert.equal(wotlkSpells['猎人']['奥术射击'].castMs, 0);
   assert.equal(wotlkSpells['猎人']['稳固射击'].castMs, 2000);
+  assert.equal(wotlkSpells['猎人']['猎人印记'].castMs, 0);
   const references = [...classic.armorSets.flatMap(set => Object.values(set.pieces)), classic.cloak.source,
     ...classic.weapons.map(weapon => weapon.source)];
   const comparable = new Set(references.filter(source => !source.ensemble).map(source => source.itemId));
@@ -122,7 +122,7 @@ test('直接治疗和图腾延迟治疗使用各自的技能标识', () => {
 });
 
 test('特效覆盖按专精、技能和阶段匹配，且保留素材默认配置', () => {
-  assert.equal(catalog.size, 30);
+  assert.equal(catalog.size, 39);
   assert.deepEqual(Object.keys(pixelEffects).sort(), [...rules.effects].sort());
   const [skill] = CLASSES.warrior.skills.attacks;
   const event = { kind: 'hit', school: 'slash', fxClass: 'warrior', fxSkill: skill.visualId };
@@ -136,11 +136,14 @@ test('特效覆盖按专精、技能和阶段匹配，且保留素材默认配�
   assert.throws(() => rules.validate('spec-models', { warrior: { equipment: { grip: 'bow', weapon: 'axe' } } }, catalog));
 });
 
-test('六技能的默认特效均通过配置校验并可绘制，旧覆盖读取时只清除退役技能', () => {
+test('各专精主动技的默认特效均通过配置校验并可绘制（数量=设计拍板值），旧覆盖读取时只清除退役技能', () => {
+  /* 主动技数量由设计拍板决定：默认 6 键，邪DK（udk）拍板 5 键。 */
+  const DECIDED_SKILL_COUNTS = { udk: 5 };
   assert.equal(rules.validate('skill-effects', skillEffectDefaults, catalog), skillEffectDefaults);
   for (const [cls, entries] of catalog) {
-    assert.equal(entries.size, 6, cls);
-    for (const [id, { skill }] of entries) {
+    const skills = [...entries].filter(([, data]) => !data.petModel);   // 常驻宠物伪条目不算主动技
+    assert.equal(skills.length, DECIDED_SKILL_COUNTS[cls] ?? 6, cls);
+    for (const [id, { skill }] of skills) {
       const stages = skillEffectDefaults[cls]?.[id];
       assert.ok(stages || skill.visualScene, cls + '/' + id);
       for (const [kind, preset] of Object.entries(stages || {})) {
@@ -183,6 +186,24 @@ test('召唤和变身配置按专精和模型校验，预览与战场模型使�
   assert.throws(() => rules.validate('transformation-models', { havoc: { demon: { scale: 2 } } }, catalog), /demon\.scale/);
   assert.throws(() => rules.validate('transformation-models', { havoc: { demon: { color: 'blue' } } }, catalog), /demon\.color/);
   assert.deepEqual(rules.modelsFor('summon-models', catalog.get('bmhunter')).get('pet'), ['杀戮命令', '治疗宠物', '胁迫']);
+
+  /* 邪DK召唤物分型注册：常驻食尸鬼（pet.summonModel）+ 军团两型（summonModels 数组）。
+     骸骨箭是法术弹（与寒冰箭同款法术弹道渲染），不注册实体模型。 */
+  const udkModels = rules.modelsFor('summon-models', catalog.get('udk'));
+  assert.deepEqual(udkModels.get('ghoul'), ['食尸鬼']);
+  assert.deepEqual(udkModels.get('skelWarrior'), ['亡骸军团']);
+  assert.deepEqual(udkModels.get('skelMage'), ['亡骸军团']);
+  assert.equal(udkModels.get('boneArrow'), undefined);
+  const udkLooks = { udk: { ghoul: { color: '#7adfcb', scale: 1.1 }, skelMage: { color: '#6a4ea8' } } };
+  assert.equal(rules.validate('summon-models', udkLooks, catalog), udkLooks);
+  assert.throws(() => rules.validate('summon-models', { warrior: { ghoul: { scale: 1.1 } } }, catalog), /warrior\.ghoul/);
+
+  const ghoul = createGhoulModel(skillModelAppearance('summon-models', 'udk', 'ghoul', udkLooks));
+  assert.equal(ghoul.grp.scale.x, 1.1);
+  assert.equal(ghoul.mats[0].color.getHexString(), '7adfcb');
+  assert.equal(ghoul.legs.length, 2);
+  animatePetModel(ghoul, 250, 0.4, 0.6);
+  disposeSummonModel(ghoul);
 
   const pet = createPetModel(skillModelAppearance('summon-models', 'bmhunter', 'pet', summons));
   assert.equal(pet.grp.scale.x, 1.3);

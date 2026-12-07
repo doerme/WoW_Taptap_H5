@@ -6,13 +6,13 @@ const { test } = require('node:test');
 const scripts = ['data.js', 'arathi-terrain.js', 'sim.js', 'arathi.js'].map(file => readFileSync(join(__dirname, '..', file), 'utf8'));
 const {
   ArathiMap, ARATHI_SCALE, ARATHI_HEIGHT_UNIT, Sim, waterOutline, firstDropHeight, fallDamageAtHeight, lineupForMode, makeSquad,
-  layoutNodes, layoutWaterLevel, bridgeDeck, createSimulation, createArathiRules, startGates,
+  layoutNodes, layoutWaterLevel, bridgeDeck, createSimulation, ArathiRules, startGates,
 } = new Function(scripts.join('\n') + `
   const Sim = createSimulation(ArathiRules);
   return {
     ArathiMap, ARATHI_SCALE, ARATHI_HEIGHT_UNIT, Sim, waterOutline,
     layoutNodes: NODES, layoutWaterLevel: WATER_LEVEL, bridgeDeck: BRIDGE_DECK, startGates: ARATHI_START_GATES,
-    firstDropHeight, fallDamageAtHeight, lineupForMode, makeSquad, createSimulation, createArathiRules,
+    firstDropHeight, fallDamageAtHeight, lineupForMode, makeSquad, createSimulation, ArathiRules,
   };
 `)();
 
@@ -27,68 +27,53 @@ const dt = 1 / 60;
 const node = id => NODES.find(n => n.id === id);
 const objective = id => Sim.nodes.find(n => n.id === id);
 
-test('3.3.5a 参考规则分队结算占点档位，争夺中的据点暂停产分', () => {
-  const sim = createSimulation(createArathiRules('wotlk'));
+test('模拟器规则按每秒每据点 5 分结算，争夺中的据点暂停产分', () => {
+  const sim = createSimulation(ArathiRules);
   sim.reset();
-  assert.equal(sim.scoreTarget, 1600);
-  assert.equal(sim.timeLimit, Infinity);
-  assert.equal(sim.nextRespawn, 30);
-  assert.equal(sim.respawnEvery, 30);
-  assert.equal(sim.startGatesClosed, true);
-  sim.openStartGates();
-  assert.equal(sim.startGatesClosed, false);
-
+  assert.equal(sim.scoreTarget, 2000);
+  assert.equal(sim.timeLimit, 200);
+  assert.equal(sim.nextRespawn, 3);
+  assert.equal(sim.respawnEvery, 10);
+  assert.equal(sim.assaultWindow, 12);
   const [first, second, third, fourth, last] = sim.nodes;
   first.owner = second.owner = third.owner = 'p';
   fourth.owner = last.owner = 'e';
-  sim.updateResourceScore(2.99);
+  sim.updateResourceScore(0.49);
   assert.deepEqual(sim.score, { p: 0, e: 0 });
-  sim.updateResourceScore(0.01);
-  assert.deepEqual(sim.score, { p: 10, e: 10 });
+  sim.updateResourceScore(0.02);
+  assert.deepEqual(sim.score, { p: 15, e: 10 });
   sim.finishCap(second, { side: 'e' });
-  assert.equal(second.assaultUntil, 60);
-  sim.updateResourceScore(5);
-  assert.deepEqual(sim.score, { p: 10, e: 10 });
+  assert.equal(second.assaultUntil, 12);
   sim.updateResourceScore(1);
-  assert.deepEqual(sim.score, { p: 20, e: 10 });
-  sim.updateResourceScore(3);
-  assert.deepEqual(sim.score, { p: 20, e: 20 });
-
+  assert.deepEqual(sim.score, { p: 25, e: 20 });
   for (const node of sim.nodes) Object.assign(node, { owner: 'p', assaultBy: null });
-  sim.score.p = 1580;
-  sim.updateResourceScore(5);
-  assert.equal(sim.score.p, 1580);
+  sim.score.p = 1980;
   sim.updateResourceScore(1);
-  assert.equal(sim.score.p, 1600);
   sim.checkEnd();
   assert.equal(sim.winner, 'p');
 });
 
-test('两套阿拉希规则从同一对营门出发', () => {
+test('阿拉希双方营门在开战前阻挡通行，开战后开放', () => {
   const passages = Object.values(startGates).map(({ x, y, yaw }) => {
     const dx = 16 * Math.sin(yaw), dy = 16 * Math.cos(yaw);
     return [world(x - dx, y - dy), world(x + dx, y + dy)];
   });
-  for (const profile of ['standard', 'wotlk']) {
-    const sim = createSimulation(createArathiRules(profile));
-    sim.reset();
-    assert.equal(sim.startGatesClosed, true);
-    for (const [a, b] of passages) assert.equal(sim.traceGround(a.x, a.y, b.x, b.y).block, 'wall');
-    sim.openStartGates();
-    assert.equal(sim.startGatesClosed, false);
-    for (const [a, b] of passages) assert.equal(sim.traceGround(a.x, a.y, b.x, b.y).block, null);
-  }
+  const sim = createSimulation(ArathiRules);
+  sim.reset();
+  assert.equal(sim.startGatesClosed, true);
+  for (const [a, b] of passages) assert.equal(sim.traceGround(a.x, a.y, b.x, b.y).block, 'wall');
+  sim.openStartGates();
+  assert.equal(sim.startGatesClosed, false);
+  for (const [a, b] of passages) assert.equal(sim.traceGround(a.x, a.y, b.x, b.y).block, null);
 });
 
-test('3.3.5a 补给使用可通行的固定位置和各自的刷新间隔', () => {
-  const sim = createSimulation(createArathiRules('wotlk'));
-  for (const [kind, interval] of [['heal', 20], ['dmg', 120], ['spd', 150]]) {
+test('模拟器补给在据点附近可通行位置刷新，统一间隔 24 秒', () => {
+  const sim = createSimulation(ArathiRules);
+  for (const [kind, interval] of [['heal', 24], ['dmg', 24], ['spd', 24]]) {
     sim.reset();
     const crate = sim.crates[0];
     for (const spawn of sim.crates) {
-      const point = ArathiMap.supplies[sim.nodes[spawn.node].id];
-      assert.equal(spawn.x, point.x);
-      assert.equal(spawn.y, point.y);
+      const point = spawn;
       assert.ok(ArathiMap.canStand(point.x, point.y));
       assert.ok(!ArathiMap.inWater(point.x, point.y));
     }
@@ -103,7 +88,7 @@ test('3.3.5a 补给使用可通行的固定位置和各自的刷新间隔', () =
     sim.t = interval;
     sim.updateCrates(0);
     assert.equal(sim.crates[0].taken, false);
-    assert.deepEqual([sim.crates[0].x, sim.crates[0].y], [crate.x, crate.y]);
+    assert.ok(ArathiMap.canStand(sim.crates[0].x, sim.crates[0].y));
   }
   assert.equal(ARATHI_GRAVEYARDS.st.sourceId, 895);
   const stable = sim.nodes.find(node => node.id === 'st');
@@ -126,7 +111,7 @@ function unitAt(side, point, task) {
   return unit;
 }
 
-function walkTo(side, from, target, radius, hostileIsland = false) {
+function walkTo(side, from, target, radius, hostileIsland = false, visit) {
   Sim.reset();
   if (hostileIsland) Sim.nodes.find(n => n.id === 'bs').owner = side === 'p' ? 'e' : 'p';
   const unit = Sim.add(side, 'melee', 'steady', null, 'warrior');
@@ -136,10 +121,10 @@ function walkTo(side, from, target, radius, hostileIsland = false) {
   for (let tick = 1; tick <= timeLimit / dt; tick++) {
     Sim.t = tick * dt;
     Sim.moveTo(unit, target.x, target.y, dt);
-    assert.ok(!ArathiMap.deepWaterAt(unit.x, unit.y), 'AI 进入深水');
     if (hostileIsland) {
       assert.ok(!ArathiMap.inIsland(unit.x, unit.y) && !inRiver(unit.x, unit.y), 'AI 偏离外岸绕行路线');
     }
+    visit?.(unit);
     if (Math.hypot(unit.x - target.x, unit.y - target.y) <= radius &&
         heightAt(unit.x, unit.y) === heightAt(target.x, target.y)) return Sim.t;
   }
@@ -168,7 +153,7 @@ test('阿拉希保留双倍场地，以铁匠铺为零校准据点高程和桥�
 });
 
 test('南北木桥从外岸到铁匠铺连续上升，桥面两端与地面齐平', () => {
-  for (const bridge of ArathiMap.bridges) {
+  for (const bridge of ArathiMap.bridges.filter(bridge => !bridge.channel)) {
     const north = bridge.y1 < WATER.cy;
     const outer = north ? bridge.y1 : bridge.y2;
     const inner = north ? bridge.y2 : bridge.y1;
@@ -187,6 +172,57 @@ test('南北木桥从外岸到铁匠铺连续上升，桥面两端与地面齐�
   }
 });
 
+test('农场与矿洞之间的桥跨过实际河床，支流深水可游到对岸', () => {
+  const bridge = ArathiMap.bridges.find(bridge => bridge.channel);
+  const { x1, y1, x2, y2 } = bridge;
+  const north = { x: x1, y: y1 }, south = { x: x2, y: y2 };
+  for (const { x, y } of [north, south]) {
+    assert.equal(surfaceElevationAt(x, y), terrainElevationAt(x, y));
+    assert.ok(!inRiver(x, y));
+  }
+  const x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+  assert.equal(ArathiMap.onBridgeAt(x, y), bridge);
+  assert.ok(terrainElevationAt(x, y) < WATER_LEVEL && surfaceElevationAt(x, y) > WATER_LEVEL);
+  assert.ok(!inRiver(x, y));
+  assert.equal(ArathiMap.waterDepthAt(x, y), 0);
+  assert.ok(ArathiMap.clearSegment(north, south) && ArathiMap.clearSegment(south, north));
+
+  const shallows = world(1300, 763), deep = world(1300, 734);
+  assert.ok(inRiver(shallows.x, shallows.y) && !ArathiMap.deepWaterAt(shallows.x, shallows.y));
+  assert.ok(ArathiMap.deepWaterAt(deep.x, deep.y));
+  assert.ok(ArathiMap.waterDepthAt(deep.x, deep.y) > ArathiMap.waterDepthAt(shallows.x, shallows.y));
+  assert.ok(ArathiMap.clearSegment(shallows, deep));
+  const bank = waterShorePoint(deep.x, deep.y);
+  assert.ok(!inRiver(bank.x, bank.y) && ArathiMap.clearSegment(deep, bank));
+});
+
+test('阿拉希 AI 在桥较近时走桥，水路更短时可游过支流或登岛', () => {
+  for (const [from, to, swim] of [
+    [world(1300, 650), world(1300, 806), false],
+    [world(1360, 660), world(1360, 851), true],
+    [world(1095, 570), world(936, 570), true],
+  ]) {
+    let crossedDeepWater = false, crossedBridge = false;
+    walkTo('p', from, to, 1, false, unit => {
+      crossedDeepWater ||= ArathiMap.deepWaterAt(unit.x, unit.y);
+      crossedBridge ||= ArathiMap.onBridgeAt(unit.x, unit.y)?.channel === true;
+    });
+    assert.equal(crossedDeepWater, swim);
+    assert.equal(crossedBridge, !swim);
+  }
+});
+
+test('湖心敌占时 AI 仍能沿支流桥双向增援农场和矿洞', () => {
+  for (const [from, to] of [['farm', 'mine'], ['mine', 'farm']]) {
+    const target = node(to).flag;
+    let crossed = false;
+    walkTo('e', node(from), target, target.r, true, unit => {
+      crossed ||= ArathiMap.onBridgeAt(unit.x, unit.y)?.channel === true;
+    });
+    assert.ok(crossed, from + ' 到 ' + to);
+  }
+});
+
 test('伐木场与矿场的四条坡道以可走坡度连接两层，可双向通行', () => {
   const ramps = RAMPS.filter(ramp => ramp.region === 'hill' || ramp.region === 'pit');
   assert.equal(ramps.length, 4);
@@ -202,6 +238,19 @@ test('伐木场与矿场的四条坡道以可走坡度连接两层，可双向�
     assert.ok(ArathiMap.clearSegment(inside, outside) && ArathiMap.clearSegment(outside, inside), ramp.region);
     walkTo('p', inside, outside, 8);
     walkTo('p', outside, inside, 8);
+  }
+});
+
+test('弯道、桥头和坡口的道路中心线连续可通行', () => {
+  for (const [x, y, tx, ty] of ArathiMap.roads) {
+    const segment = '(' + x.toFixed(1) + ', ' + y.toFixed(1) + ')';
+    assert.equal(ArathiMap.traceGround(x, y, tx, ty).block, null, segment);
+    assert.equal(ArathiMap.traceGround(tx, ty, x, y).block, null, segment);
+    const steps = Math.ceil(Math.hypot(tx - x, ty - y) / (ArathiMap.heightCell / 2));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      assert.ok(!inRiver(x + (tx - x) * t, y + (ty - y) * t), segment);
+    }
   }
 });
 
@@ -245,7 +294,7 @@ test('铁匠铺近接马厩和农场，敌占湖心时两条对角路线可从�
   }
 });
 
-test('伐木场上下坡、矿洞坡口和浅水采用对应的移动代价', () => {
+test('伐木场上下坡、矿洞坡口和深浅水域采用对应的移动代价', () => {
   function move(start, dx, dy) {
     Sim.reset();
     const unit = Sim.add('p', 'melee', 'steady', null, 'warrior');
@@ -259,16 +308,19 @@ test('伐木场上下坡、矿洞坡口和浅水采用对应的移动代价', ()
   const mine = RAMPS.find(r => r.region === 'pit');
   const middle = ramp => ({ x: (ramp.x1 + ramp.x2) / 2, y: (ramp.y1 + ramp.y2) / 2 });
   const nearShore = { x: WATER.cx + WATER.oa * waterOutline(0) * 0.96, y: WATER.cy };
+  const deep = world(985, 570);
   assert.ok(inRiver(nearShore.x, nearShore.y) && !ArathiMap.deepWaterAt(nearShore.x, nearShore.y));
+  assert.ok(ArathiMap.deepWaterAt(deep.x, deep.y));
   for (const [distance, cost] of [
     [move(middle(mill), 0, 25), 1.4], [move(middle(mill), 0, -25), 0.8],
     [move(middle(mine), 0, 25), 1.2], [move(nearShore, -25, 0), 1.5],
+    [move(deep, -25, 0), 1.5],
   ]) {
     assert.ok(Math.abs(distance - flat / cost) < 1e-8, '代价 ' + cost);
   }
 });
 
-test('开局从基地出生，阵亡按通行路线选择可用墓地，基地参与比较', () => {
+test('开局从基地出生，阵亡按行军代价选择可用墓地，基地参与比较', () => {
   Sim.reset();
   objective('bs').owner = objective('mine').owner = 'p';
   const unit = Sim.add('p', 'melee', 'steady', null, 'warrior');
@@ -277,15 +329,18 @@ test('开局从基地出生，阵亡按通行路线选择可用墓地，基地�
   const { bs, mine, p, e } = ARATHI_GRAVEYARDS;
   assert.ok(Math.hypot(unit.x - bs.x, unit.y - bs.y) < Math.hypot(unit.x - mine.x, unit.y - mine.y));
   Sim.kill(unit, null);
-  assert.equal(unit.respawnGraveyard, 'mine');
-  objective('mine').assaultBy = 'e';
-  assert.equal(Sim.graveyardAt('p', unit.x, unit.y), 'bs');
+  assert.equal(unit.respawnGraveyard, 'bs');
+  objective('bs').assaultBy = 'e';
+  assert.equal(Sim.graveyardAt('p', unit.x, unit.y), 'mine');
 
   objective('bs').owner = objective('mine').owner = null;
   objective('farm').owner = 'p';
   objective('st').owner = 'e';
   assert.equal(Sim.graveyardAt('p', p.x, p.y), 'p');
   assert.equal(Sim.graveyardAt('e', e.x, e.y), 'e');
+  const deep = world(1300, 734);
+  assert.ok(ArathiMap.deepWaterAt(deep.x, deep.y));
+  assert.equal(Sim.graveyardAt('p', deep.x, deep.y), 'farm');
 });
 
 test('七处墓地均在可通行地面，复活波落在墓地中心周围', () => {
@@ -358,9 +413,9 @@ test('开旗完成时转移失守墓地的队列，确认占领后墓地才对�
 
   assert.equal(blacksmith.assaultBy, 'e');
   assert.equal(blacksmith.owner, 'p');
-  assert.equal(Sim.graveyardAt('p', displaced.deathX, displaced.deathY), 'farm');
-  assert.equal(displaced.respawnGraveyard, 'st');
-  assert.equal(teammate.respawnGraveyard, 'st');
+  assert.equal(Sim.graveyardAt('p', displaced.deathX, displaced.deathY), 'st');
+  assert.equal(displaced.respawnGraveyard, 'farm');
+  assert.equal(teammate.respawnGraveyard, 'farm');
   assert.equal(elsewhere.respawnGraveyard, 'st');
   assert.equal(displaced.respawnAt, 3);
   assert.equal(teammate.respawnAt, 3);
@@ -370,8 +425,14 @@ test('开旗完成时转移失守墓地的队列，确认占领后墓地才对�
   assert.ok([displaced, teammate, elsewhere].every(unit => !unit.dead));
   const rises = Sim.fx.filter(effect => effect.kind === 'rise');
   assert.equal(rises.length, 3);
-  assert.deepEqual([...Sim.revivalPulses], [[ARATHI_GRAVEYARDS.st.serviceId, Sim.t]]);
-  for (const rise of rises) assert.ok(Math.hypot(rise.x - ARATHI_GRAVEYARDS.st.x, rise.y - ARATHI_GRAVEYARDS.st.y) <= 20 + 1e-9);
+  assert.deepEqual(Sim.revivalPulses, new Map([
+    [ARATHI_GRAVEYARDS.farm.serviceId, Sim.t],
+    [ARATHI_GRAVEYARDS.st.serviceId, Sim.t],
+  ]));
+  for (const [id, count] of [['farm', 2], ['st', 1]]) {
+    const { x, y } = ARATHI_GRAVEYARDS[id];
+    assert.equal(rises.filter(rise => Math.hypot(rise.x - x, rise.y - y) <= 20 + 1e-9).length, count);
+  }
   assert.equal(Sim.nextRespawn, 13);
 
   const waitingAtBase = killAt('e', blacksmith.x, blacksmith.y);
@@ -658,6 +719,8 @@ function seedRandom(seed) {
 test('50 个种子的换边对局', { skip: !process.env.ARATHI_BALANCE }, t => {
   // 可拆成独立进程执行，例如 ARATHI_BALANCE=1 ARATHI_SEEDS=1:5 node --test tests/terrain.test.cjs。
   const [first, last] = (process.env.ARATHI_SEEDS || '1:50').split(':').map(Number);
+  // 参考规则没有对局时限，每场最多观察一小时的模拟时间。
+  const frameLimit = Math.ceil(60 * 60 / dt);
   const restore = Math.random;
   const wins = { p: 0, e: 0, draws: 0 };
   let maxStuck = 0, contestedMatches = 0, bothScored = 0;
@@ -673,7 +736,6 @@ test('50 个种子的换边对局', { skip: !process.env.ARATHI_BALANCE }, t => 
         }
         Sim.interleave();
         const previous = new Map();
-        const frameLimit = Math.ceil(Sim.timeLimit / dt) + 2;
         let contested = false;
         for (let frame = 1; !Sim.over && frame <= frameLimit; frame++) {
           Sim.step(dt);

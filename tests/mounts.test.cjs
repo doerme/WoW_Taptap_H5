@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { Canyon, createCanyonRules } = require('../canyon.js');
-const { headquarters } = require('../js/canyon-map.js');
+const { canyonScale, headquarters, midfield } = require('../js/canyon-map.js');
 const { createFrostpassRules } = require('../frostpass.js');
 const { forts } = require('../js/frostpass-map.js');
 
@@ -35,7 +35,7 @@ function mount(sim, unit) {
 test('三个战场的接管角色可以原地召唤坐骑、骑乘移动并主动下马', () => {
   for (const [rules, point] of [
     [ArathiRules, BASES.p],
-    [createCanyonRules(), { x: 750, y: 570 }],
+    [createCanyonRules(), midfield[0]],
     [createFrostpassRules(), forts.p.spawn],
   ]) {
     const sim = start(rules);
@@ -98,7 +98,7 @@ test('手动召唤可取消，移动和受击会打断，交战与地形仍限�
 test('三张图的平地步行减半，史诗骑乘恢复原速，加速不叠加骑乘、减速照常生效', () => {
   const maps = [
     [ArathiRules, BASES.p, (sim, u, goal) => sim.moveTo(u, goal.x, goal.y, step, 1, true)],
-    [createCanyonRules(), { x: 750, y: 570 }, (sim, u, goal) => sim.advance(u, goal, step, 1)],
+    [createCanyonRules(), midfield[0], (sim, u, goal) => sim.advance(u, goal, step, 1)],
     [createFrostpassRules(), forts.p.spawn, (sim, u, goal) => sim.advance(u, goal, step, 1)],
   ];
   for (const [rules, point, walk] of maps) {
@@ -269,20 +269,21 @@ test('潜行、游泳、NPC 与旅行形态采用各自的移动规则', () => {
 
 test('战斗中追击与风筝都使用步行速度', () => {
   const sim = start(createCanyonRules());
-  const melee = soldier(sim, { x: 750, y: 570 });
-  const ranged = Object.assign(sim.add('p', 'ranged', 'steady', null, 'markhunter'), { x: 750, y: 570 });
+  const center = midfield[0];
+  const melee = soldier(sim, center);
+  const ranged = Object.assign(sim.add('p', 'ranged', 'steady', null, 'markhunter'), center);
   mount(sim, melee);
   mount(sim, ranged);
-  const foe = Object.assign(sim.add('e', 'melee', 'steady', null, 'warrior'), { x: 790, y: 570 });
+  const foe = Object.assign(sim.add('e', 'melee', 'steady', null, 'warrior'), { x: center.x + 40, y: center.y });
   for (const unit of [melee, ranged]) {
     unit.cd = 1;
     sim.fightUnit(unit, foe, step);
     assert.equal(unit.mounted, false);
     assert.equal(sim.movementSpeed(unit), unit.speed / 2);
   }
-  assert.ok(melee.x > 750);
+  assert.ok(melee.x > center.x);
   assert.equal(ranged.kiting, true);
-  assert.ok(ranged.x < 750);
+  assert.ok(ranged.x < center.x);
 });
 
 test('峡谷按剩余路点判断长途，骑手进隧道立即下马', () => {
@@ -323,7 +324,7 @@ test('右斜坡宽度内可以骑乘上下，路肩到谷底连续降高', () =>
     assert.equal(rider.floor, null);
     assert.equal(rider.mounted, true);
     assert.equal(sim.elevationAt(rider.x, rider.y, rider), sim.groundAt(b.x, b.y));
-    assert.equal(sim.groundAt(b.x, b.y + 72 * camp.direction), 0);
+    assert.equal(sim.groundAt(b.x, b.y + 72 * canyonScale * camp.direction), 0);
   }
 });
 
@@ -344,9 +345,9 @@ test('开旗、拾旗和归还己旗的结算会先取消坐骑', () => {
   assert.equal(canyon.flags.e.carrier, carrier);
   assert.equal(carrier.mounted, false);
   assert.equal(canyon.prepareMount(carrier, 1200), false);
-  Object.assign(carrier, { x: 640, y: 840, floor: null });
+  Object.assign(carrier, midfield[0], { floor: null });
   Canyon.drop(canyon, carrier);
-  const defender = Object.assign(canyon.add('e', 'melee', 'steady', null, 'warrior'), { x: 640, y: 840 });
+  const defender = Object.assign(canyon.add('e', 'melee', 'steady', null, 'warrior'), midfield[0]);
   defender.mountCastUntil = 3;
   Canyon.updateFlags(canyon);
   assert.equal(canyon.flags.e.status, 'home');

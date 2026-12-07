@@ -10,6 +10,11 @@ const SPEC_EQUIPMENT = {
     helm: 'visor', crest: 'battlement', shoulder: 'bulwark', cape: 'banner', emblem: 'tower',
     mainHand: ['sword', 'gladius', '城门短剑'], offHand: ['shield', 'towerShield', '三垛塔盾'],
   },
+  fwar: {
+    name: '狂斧斗装', armor: 'plate', color: '#5a3a26', trim: '#d9a05b', accent: '#e07040',
+    helm: 'visor', crest: 'stormhorns', shoulder: 'claws', cape: 'split', emblem: 'axes',
+    mainHand: ['greatsword', 'furyBlade', '狂战裂刃'],
+  },
   hpal: {
     name: '晨曦圣仪', armor: 'plate', color: '#e4dcc3', trim: '#8c6c35', accent: '#fff0a8',
     helm: 'circlet', crest: 'halo', shoulder: 'winged', cape: 'banner', emblem: 'sun',
@@ -19,6 +24,11 @@ const SPEC_EQUIPMENT = {
     name: '烈阳裁决', armor: 'plate', color: '#89342c', trim: '#dca855', accent: '#ffdc79',
     helm: 'visor', crest: 'radiant', shoulder: 'sunburst', cape: 'split', emblem: 'judgment',
     mainHand: ['maul', 'sunMaul', '烈阳裁决战锤'],
+  },
+  ppal: {
+    name: '圣垒守装', armor: 'plate', color: '#4a5d7f', trim: '#d6bd7d', accent: '#9fd6ef',
+    helm: 'circlet', crest: 'radiant', shoulder: 'mantle', cape: 'banner', emblem: 'scales',
+    mainHand: ['sword', 'aegisBlade', '圣垒骑士剑'], offHand: ['shield', 'aegisShield', '圣垒壁垒盾'],
   },
   markhunter: {
     name: '鹰瞳远射', armor: 'mail', color: '#354b5e', trim: '#d6aa6a', accent: '#a6dfff',
@@ -45,6 +55,11 @@ const SPEC_EQUIPMENT = {
     helm: 'hood', crest: 'veil', shoulder: 'mantle', cape: 'long', emblem: 'moon',
     mainHand: ['dagger', 'shade', '裂影长匕（主手）'], offHand: ['dagger', 'shade', '裂影长匕（副手）'],
   },
+  outlaw: {
+    name: '浪客短装', armor: 'leather', color: '#5a4a2a', trim: '#e0c27a', accent: '#ffd76b',
+    helm: 'hood', crest: 'respirator', shoulder: 'rangefinder', cape: 'sash', emblem: 'fang',
+    mainHand: ['sword', 'sabreBlade', '浪客军刀'],
+  },
   discpriest: {
     name: '衡光祭服', armor: 'cloth', color: '#c1d1d1', trim: '#538285', accent: '#ffde8b',
     helm: 'circlet', crest: 'mitre', shoulder: 'mantle', cape: 'banner', emblem: 'scales',
@@ -54,6 +69,11 @@ const SPEC_EQUIPMENT = {
     name: '虚视祭服', armor: 'cloth', color: '#322747', trim: '#8964af', accent: '#eeacf9',
     helm: 'hood', crest: 'eye', shoulder: 'tendrils', cape: 'long', emblem: 'eye',
     mainHand: ['wand', 'mindWand', '凝念短杖'], offHand: ['focus', 'voidEye', '窥渊之眼'],
+  },
+  hpriest: {
+    name: '圣歌礼服', armor: 'cloth', color: '#efe6cf', trim: '#a98a45', accent: '#fff4c2',
+    helm: 'circlet', crest: 'halo', shoulder: 'petals', cape: 'banner', emblem: 'sun',
+    mainHand: ['staff', 'anthemStaff', '圣歌花枝杖'],
   },
   rstsham: {
     name: '回潮礼衣', armor: 'mail', color: '#2d6873', trim: '#73c9bd', accent: '#c5fcdf',
@@ -80,6 +100,11 @@ const SPEC_EQUIPMENT = {
     helm: 'circlet', crest: 'ice', shoulder: 'shards', cape: 'long', emblem: 'snow',
     mainHand: ['staff', 'frostStaff', '六棱冰晶杖'],
   },
+  amage: {
+    name: '奥能法衣', armor: 'cloth', color: '#4a3a6e', trim: '#b79cf0', accent: '#e8d9ff',
+    helm: 'circlet', crest: 'pylons', shoulder: 'orrery', cape: 'long', emblem: 'moon',
+    mainHand: ['staff', 'arcaneStaff', '奥术星盘杖'],
+  },
   affwarlock: {
     name: '枯契咒衣', armor: 'cloth', color: '#3e4730', trim: '#a59c63', accent: '#cce481',
     helm: 'hood', crest: 'chain', shoulder: 'shackles', cape: 'long', emblem: 'chain',
@@ -90,6 +115,11 @@ const SPEC_EQUIPMENT = {
     helm: 'hood', crest: 'infernal', shoulder: 'inferno', cape: 'split', emblem: 'portal',
     mainHand: ['staff', 'infernalStaff', '熔狱门环杖'],
   },
+  demwarlock: {
+    name: '军团咒铠', armor: 'cloth', color: '#243a33', trim: '#7fae7d', accent: '#a4f0a0',
+    helm: 'circlet', crest: 'infernal', shoulder: 'spiked', cape: 'split', emblem: 'claw',
+    mainHand: ['staff', 'legionStaff', '军团号令杖'],
+  },
   wwmonk: {
     name: '风虎武装', armor: 'leather', color: '#395862', trim: '#e8bd7b', accent: '#f4e0ba',
     helm: 'circlet', crest: 'headband', shoulder: 'strapped', cape: 'sash', emblem: 'claw',
@@ -99,6 +129,11 @@ const SPEC_EQUIPMENT = {
     name: '青雾禅衣', armor: 'leather', color: '#487a65', trim: '#dec392', accent: '#abf2c1',
     helm: 'circlet', crest: 'reedhat', shoulder: 'beaded', cape: 'banner', emblem: 'lotus',
     mainHand: ['staff', 'incense', '雾莲提灯杖'],
+  },
+  bmonk: {
+    name: '醉雾酒装', armor: 'leather', color: '#2e4a3f', trim: '#c9b38a', accent: '#8fe0b6',
+    helm: 'hood', crest: 'reedhat', shoulder: 'fur', cape: 'banner', emblem: 'wave',
+    mainHand: ['staff', 'brewStaff', '醉莲提灯杖'],
   },
   gdruid: {
     name: '橡卫铠装', armor: 'leather', color: '#4c5134', trim: '#a99c67', accent: '#c5db72',
@@ -130,6 +165,11 @@ const SPEC_EQUIPMENT = {
     helm: 'visor', crest: 'ribs', shoulder: 'spiked', cape: 'banner', emblem: 'blood',
     mainHand: ['greataxe', 'bloodAxe', '血棘巨镰'],
   },
+  udk: {
+    name: '腐风死骑铠', armor: 'plate', color: '#2e3d38', trim: '#6fae9f', accent: '#a3e0de',
+    helm: 'visor', crest: 'teeth', shoulder: 'tendrils', cape: 'banner', emblem: 'fang',
+    mainHand: ['greataxe', 'stormAxe', '腐风战斧'],
+  },
   havoc: {
     name: '蚀翼猎装', armor: 'leather', color: '#333842', trim: '#8c9f55', accent: '#c4fc75',
     helm: 'mask', crest: 'swept', shoulder: 'bladed', cape: 'sash', emblem: 'fel',
@@ -149,6 +189,11 @@ const SPEC_EQUIPMENT = {
     name: '回时龙铠', armor: 'mail', color: '#346b66', trim: '#c7a469', accent: '#f3e4a5',
     helm: 'circlet', crest: 'clock', shoulder: 'orrery', cape: 'banner', emblem: 'hourglass',
     mainHand: ['staff', 'timeStaff', '回时砂漏杖'],
+  },
+  augvoker: {
+    name: '辉映龙铠', armor: 'mail', color: '#2e5f57', trim: '#c7a469', accent: '#a5f3d0',
+    helm: 'mask', crest: 'dragonfin', shoulder: 'mantle', cape: 'banner', emblem: 'moon',
+    mainHand: ['staff', 'echoStaff', '辉映印记杖'],
   },
 };
 if (typeof module === 'object' && module.exports) module.exports = SPEC_EQUIPMENT;
