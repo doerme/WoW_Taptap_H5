@@ -4,7 +4,9 @@
 
 ## TapTap H5 打包与预览
 
-此发布版同步自 `WoW_ArathiBasin` 的 `756f6e5`，同步日期为 2026-12-06。游戏名称为「战场指挥官」。
+此发布版同步自本地 `WoW_ArathiBasin` 的 `756f6e5` 及当前工作区的教程修改，同步日期为 2026-12-07。游戏名称为「战场指挥官」。
+
+本次同步扩大夺旗训练的旗台光圈与触碰范围，调整返程路线引导，并让雪谷焚塔训练从二楼旗帜旁开始。保留 H5 发布适配与竖屏配置。
 
 本次同步新增「跳过教程」入口并保存选择；三张战场固定使用模拟器规则，旧存档的规则选择不再生效。保留插旗决斗、集火指令、扛旗专精与阵容热度调整，以及观战镜头海拔保持和手动调整提示。
 
@@ -12,7 +14,7 @@ H5 版修正了源项目决斗入口返回规则对象的问题，使用公共�
 
 运行 `python package_h5.py` 生成 `dist/wow-taptap-h5.zip`，入口为包内 `game/index.html`。发布包包含运行脚本、样式、配置、图标和背景音乐。解压后在 `game` 目录运行 `python -m http.server 8123`，通过 `http://127.0.0.1:8123/` 预览。发布包中的外观配置支持只读查看和预览，本地源码使用 `node serve.js` 时可编辑配置。
 
-在 TapTap 开发者中心选择 H5 包体与横屏。游戏说明源文件为 `GAME_GUIDE.md`。商店文案、游戏说明与物料说明位于 `dist/taptap-store-assets/`，汇总包为 `dist/wow-taptap-h5-store-assets.zip`；物料目录存在时，打包脚本同步游戏说明并重新生成资料包。
+在 TapTap 开发者中心选择 H5 包体与竖屏。打包根目录的 `game.json` 使用 `"deviceOrientation": "portrait"`，页面方向声明同步为竖屏。游戏说明源文件为 `GAME_GUIDE.md`。商店文案、游戏说明与物料说明位于 `dist/taptap-store-assets/`，汇总包为 `dist/wow-taptap-h5-store-assets.zip`；物料目录存在时，打包脚本同步游戏说明并重新生成资料包。
 
 ## ✨ 功能
 

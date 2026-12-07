@@ -34,22 +34,23 @@ function marker(point, label, radius = 9) {
   return { point, label, radius };
 }
 
-function guideRoute(actor, route, destination) {
+function guideRoute(actor, route, destination, canWalk) {
   let index = 0;
   return () => {
     while (index + 1 < route.length && !actor.ramp) {
       const point = route[index];
       const floor = point.floor ?? null;
       const stairs = floor !== (route[index + 1].floor ?? null);
-      const arrivalRadius = stairs ? 3 : floor ? 5 : 18;
+      const arrivalRadius = stairs ? 3 : floor ? 5 : 24;
       if (floor !== (actor.floor ?? null) || gap(point, actor) > arrivalRadius) break;
+      if (!stairs && !canWalk(actor, route[index + 1])) break;
       index++;
     }
     const point = route[index];
     const changingFloor = (point.floor ?? null) !== (actor.floor ?? null);
     const entrance = index + 1 < route.length && (point.floor ?? null) !== (route[index + 1].floor ?? null);
     const label = index === route.length - 1 ? destination : changingFloor ? '沿楼梯前进' : entrance ? '对准楼梯入口' : '沿路标前进';
-    return marker(point, label, entrance ? 4 : 9);
+    return marker(point, label, entrance ? 8 : 18);
   };
 }
 
@@ -142,34 +143,33 @@ function captureStable(sim) {
 }
 
 async function captureFlag(sim) {
-  const { routes } = await import('./canyon-map.js');
+  const { routes, canWalk } = await import('./canyon-map.js');
   const returnPath = routes[0].slice(0, -1).reverse();
   const spawn = returnPath[0];
   const actor = addMage(sim, spawn);
+  sim.flagPickupRadius = 52;
+  sim.flags.p.r *= 2;
   return { actor, yaw: yawToward(spawn, sim.flags.e), steps: [
     { title: '拾取敌旗', keyboard: '用 WASD 走到敌方旗台，靠近旗帜时会自动拾取。',
       touch: '用摇杆走到敌方旗台，靠近旗帜时会自动拾取。',
-      marker: () => marker(sim.flags.e, '敌方旗台'), passed: () => sim.flags.e.carrier === actor },
+      marker: () => marker(sim.flags.e, '敌方旗台', 26), passed: () => sim.flags.e.carrier === actor },
     { title: '把旗带回家', hint: '沿路标走隧道、穿过中场，回到己方旗台。己旗在位时自动交旗。',
-      marker: guideRoute(actor, returnPath, '己方旗台'), passed: () => sim.score.p > 0 },
+      marker: guideRoute(actor, returnPath, '己方旗台', canWalk), passed: () => sim.score.p > 0 },
   ] };
 }
 
 async function burnTower(sim) {
   const map = await import('./frostpass-map.js');
   const node = sim.towers.find(tower => tower.id === 'slate-beacon');
-  const { approach, entry } = map.towerBuildings[node.id];
   // The exercise keeps the objective data used by the siege rules and leaves the garrison off the field.
   sim.units.length = 0;
   sim.reinforcementRules = { ...sim.reinforcementRules, burnTime: 8 };
   sim.trainingTowerId = node.id;
-  const actor = addMage(sim, approach);
+  const spawn = { x: node.x, y: node.y + 4, floor: node.floor };
+  const actor = addMage(sim, spawn);
   const route = guideTower(sim, actor, node, map);
-  return { actor, yaw: yawToward(approach, entry), steps: [
-    { title: '登上折岩哨塔', keyboard: '用 WASD 跟随路标从正门进塔，沿楼梯登上二楼。',
-      touch: '推动摇杆跟随路标从正门进塔，沿楼梯登上二楼。', marker: route,
-      passed: () => actor.floor === node.floor && !actor.ramp },
-    { title: '点燃哨塔', hint: '沿路标走近二楼旗帜，停在原地直到点燃读条结束。', marker: route,
+  return { actor, yaw: yawToward(spawn, node), steps: [
+    { title: '点燃哨塔', hint: '你已位于二楼旗帜旁，停在原地直到点燃读条结束。', marker: route,
       timer: () => node.channeler === actor ? `点燃 ${secondsLeft(actor.capNeed, actor.capT)} 秒` : '',
       passed: () => node.burningBy === 'p' },
     { title: '等待敌堡开门', hint: '首座攻坚塔焚毁后，霜砾堡的堡门会开启。练习等待 8 秒。',

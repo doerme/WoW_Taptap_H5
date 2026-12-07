@@ -86,7 +86,7 @@ const Canyon = {
   },
 
   nearest(sim, flag, side) {
-    let best = null, nearest = this.pickupRadius;
+    let best = null, nearest = sim.flagPickupRadius ?? this.pickupRadius;
     for (const unit of sim.units) {
       if (unit.side !== side || !this.usable(sim, unit)
           || sim.t < unit.ccT || sim.t < (unit.blindT || 0)

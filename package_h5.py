@@ -94,6 +94,7 @@ def main():
         temporary = Path(temp.name)
     try:
         with ZipFile(temporary, "w") as archive:
+            archive.write(ROOT / "game.json", "game.json", compress_type=ZIP_DEFLATED, compresslevel=9)
             directory = ZipInfo("game/")
             directory.external_attr = (0o40755 << 16) | 0x10
             archive.writestr(directory, b"")

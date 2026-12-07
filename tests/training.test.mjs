@@ -146,6 +146,23 @@ test('阿拉希训练等待马厩确认归属', async () => {
   assert.equal(node.owner, 'p');
 });
 
+test('战歌训练放大旗台光圈和触碰范围', async () => {
+  const exercise = await start('canyon');
+  const { sim, actor } = exercise;
+  const flag = sim.flags.e;
+  assert.equal(exercise.step.marker().radius, 26);
+  assert.equal(sim.flagPickupRadius, 52);
+  Object.assign(actor, { x: flag.x + 40, y: flag.y, floor: flag.floor, ramp: null, immuneT: 0 });
+  sim.afterProjectiles();
+  assert.equal(flag.carrier, actor);
+  exercise.advance();
+  assert.equal(exercise.step.marker().radius, 18);
+  const home = sim.flags.p;
+  Object.assign(actor, { x: home.x + home.r * 0.75, y: home.y, floor: home.floor });
+  sim.afterProjectiles();
+  assert.equal(sim.score.p, 1);
+});
+
 test('战歌训练的路标经由隧道和楼梯通往可交旗的位置', async () => {
   for (const input of [{ touch: false }, { touch: true, forward: 0.65 }]) {
     const exercise = await start('canyon');
@@ -159,14 +176,16 @@ test('战歌训练的路标经由隧道和楼梯通往可交旗的位置', async
   }
 });
 
-test('霜狼训练能从塔外走上楼，焚塔倒计时仅应用于练习实例', async () => {
+test('霜狼训练从二楼旗旁开始，焚塔倒计时仅应用于练习实例', async () => {
   const exercise = await start('frostpass');
   const { sim, actor } = exercise;
   const tower = sim.towers.find(node => node.id === 'slate-beacon');
   const regularRules = createFrostpassRules();
   assert.equal(sim.reinforcementRules.burnTime, 8);
   assert.equal(regularRules.reinforcementRules.burnTime, 30);
-  followGuide(exercise, () => actor.floor === tower.floor && !actor.ramp, 25, { touch: false });
+  assert.equal(actor.floor, tower.floor);
+  assert.ok(!actor.ramp);
+  assert.ok(Math.hypot(actor.x - tower.x, actor.y - tower.y) <= 4);
   assert.equal(exercise.step.title, '点燃哨塔');
   followGuide(exercise, () => Math.hypot(actor.x - tower.x, actor.y - tower.y) < 4, 8, { touch: false });
   tick(exercise, 6);
@@ -188,7 +207,7 @@ test('折岩哨塔从两侧和背面返回正门时，摇杆路标沿可通行�
   for (const point of startPoints) {
     const exercise = await start('frostpass');
     const { actor, sim } = exercise;
-    Object.assign(actor, point);
+    Object.assign(actor, point, { floor: null, ramp: null });
     assert.equal(canWalk(actor, entry, sim.fortGates), false, '外墙应挡住直穿');
     const guide = exercise.step.marker();
     assert.equal(guide.label, '沿雪路绕到正门');
@@ -202,6 +221,7 @@ test('折岩哨塔进门后和爬楼中途均可折返，下楼后仍可沿路�
   const { actor, sim } = exercise;
   const tower = sim.towers.find(node => node.id === 'slate-beacon');
   const { bounds, stair, entry, approach } = towerBuildings[tower.id];
+  Object.assign(actor, approach, { floor: null, ramp: null });
   const distance = point => Math.hypot(actor.x - point.x, actor.y - point.y);
   const touch = { forward: 0.6 };
   const backtrack = (stop, point) => {
